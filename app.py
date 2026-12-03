@@ -132,7 +132,13 @@ def home():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    user_history = request.json.get("history", [])
+    data = request.json or {}
+    user_history = data.get("history")
+    if not user_history:
+        single_msg = data.get("message", "")
+        if not single_msg:
+            return jsonify({"reply": "Error: Please refresh the page and try again."})
+        user_history = [{"role": "user", "parts": [{"text": single_msg}]}]
 
     response = requests.post(
         GEMINI_URL,
