@@ -244,7 +244,38 @@ def feedback():
 import zlib, struct
 
 def make_png(size):
-    raw = b"".join(b"\x00" + b"\x25\x63\xeb" * size for _ in range(size))
+    rows = []
+    for y in range(size):
+        ny = y / size
+        row = bytearray([0])
+        for x in range(size):
+            nx = x / size
+            black = False
+            # Outer D stem & horizontals
+            if 0.25 <= ny <= 0.75 and 0.27 <= nx <= 0.35:
+                black = True
+            if 0.25 <= ny <= 0.33 and 0.27 <= nx <= 0.48:
+                black = True
+            if 0.67 <= ny <= 0.75 and 0.27 <= nx <= 0.48:
+                black = True
+            # D outer curve (right half)
+            dx = (nx - 0.47) / 0.21
+            dy = (ny - 0.50) / 0.25
+            r2 = dx * dx + dy * dy
+            if nx >= 0.47 and 0.38 <= r2 <= 1.0:
+                black = True
+            # Inner bent L vertical bar inside D
+            if 0.35 <= ny <= 0.65 and 0.39 <= nx <= 0.46:
+                black = True
+            # L bottom foot extending right
+            if 0.67 <= ny <= 0.75 and 0.52 <= nx <= 0.74:
+                black = True
+            # L top-right accent notch
+            if 0.25 <= ny <= 0.33 and 0.56 <= nx <= 0.62 and (nx + ny) <= 0.90:
+                black = True
+            row.extend(b"\x00\x00\x00" if black else b"\xff\xff\xff")
+        rows.append(bytes(row))
+    raw = b"".join(rows)
     def chunk(tag, data):
         return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
     ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
@@ -266,7 +297,7 @@ def manifest():
         "short_name": "My AI",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#121212",
+        "background_color": "#ffffff",
         "theme_color": "#121212",
         "icons": [
             {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
