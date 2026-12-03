@@ -23,6 +23,9 @@ HTML_PAGE = """
   <title>My AI</title>
   <style>
     body { font-family: sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #1e1e1e; border-bottom: 1px solid #2c2c2c; }
+    header span { font-weight: bold; font-size: 16px; }
+    #clear-btn { background: #2c2c2c; color: #ccc; border: none; padding: 6px 12px; border-radius: 14px; font-size: 13px; cursor: pointer; }
     #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .msg { padding: 10px 14px; border-radius: 14px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; }
     .user { background: #2563eb; align-self: flex-end; }
@@ -34,11 +37,15 @@ HTML_PAGE = """
     @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
     form { display: flex; padding: 10px; background: #1e1e1e; gap: 8px; }
     input { flex: 1; padding: 12px; border-radius: 20px; border: none; background: #2c2c2c; color: #fff; font-size: 16px; }
-    button { padding: 12px 18px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: bold; }
+    button[type="submit"] { padding: 12px 18px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: bold; }
   </style>
 </head>
 <body>
-  <div id="chat"><div class="msg ai">Hey! I'm online and your chat here is completely private. Ask me anything!</div></div>
+  <header>
+    <span>My AI</span>
+    <button id="clear-btn" type="button">Clear Chat</button>
+  </header>
+  <div id="chat"></div>
   <form id="form">
     <input id="input" placeholder="Type a message..." autocomplete="off" required />
     <button type="submit">Send</button>
@@ -47,8 +54,10 @@ HTML_PAGE = """
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
-    // Private conversation memory stored only on this user's device
-    let userHistory = [];
+    const clearBtn = document.getElementById('clear-btn');
+    const STORAGE_KEY = 'my_ai_private_chat_v1';
+
+    let userHistory = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 
     function addMsg(text, cls) {
       const div = document.createElement('div');
@@ -57,6 +66,16 @@ HTML_PAGE = """
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
     }
+
+    function renderSavedChat() {
+      chat.innerHTML = '';
+      addMsg("Hey! I'm online and your chat here is saved privately on your device. Ask me anything!", 'ai');
+      userHistory.forEach(item => {
+        const cls = item.role === 'user' ? 'user' : 'ai';
+        addMsg(item.parts[0].text, cls);
+      });
+    }
+
     function showTyping() {
       const div = document.createElement('div');
       div.className = 'msg ai typing';
@@ -65,6 +84,15 @@ HTML_PAGE = """
       chat.scrollTop = chat.scrollHeight;
       return div;
     }
+
+    clearBtn.onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      userHistory = [];
+      renderSavedChat();
+    };
+
+    renderSavedChat();
+
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = input.value.trim();
@@ -72,6 +100,7 @@ HTML_PAGE = """
       addMsg(text, 'user');
       input.value = '';
       userHistory.push({ role: 'user', parts: [{ text: text }] });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userHistory));
 
       const typingBubble = showTyping();
       try {
@@ -85,6 +114,7 @@ HTML_PAGE = """
         addMsg(data.reply, 'ai');
         if (!data.reply.startsWith('Error ')) {
           userHistory.push({ role: 'model', parts: [{ text: data.reply }] });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(userHistory));
         }
       } catch (err) {
         typingBubble.remove();
