@@ -22,7 +22,7 @@ HTML_PAGE = """
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/svg+xml">
   <title>My AI</title>
   <style>
     body { font-family: sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -241,21 +241,37 @@ def feedback():
     return jsonify({"ok": False, "status": "Could not send feedback right now."})
 
 
-@app.route("/icon.svg")
-def icon():
-    svg = '<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#2563eb"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="220" font-weight="bold">AI</text></svg>'
-    return svg, 200, {"Content-Type": "image/svg+xml"}
+import zlib, struct
+
+def make_png(size):
+    raw = b"".join(b"\x00" + b"\x25\x63\xeb" * size for _ in range(size))
+    def chunk(tag, data):
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+@app.route("/icon-192.png")
+def icon192():
+    return make_png(192), 200, {"Content-Type": "image/png"}
+
+@app.route("/icon-512.png")
+def icon512():
+    return make_png(512), 200, {"Content-Type": "image/png"}
 
 @app.route("/manifest.json")
 def manifest():
     return jsonify({
+        "id": "/",
         "name": "My AI",
         "short_name": "My AI",
         "start_url": "/",
         "display": "standalone",
         "background_color": "#121212",
         "theme_color": "#121212",
-        "icons": [{"src": "/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable"}]
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+        ]
     })
 
 @app.route("/sw.js")
