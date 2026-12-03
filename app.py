@@ -20,6 +20,9 @@ HTML_PAGE = """
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121212">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <title>My AI</title>
   <style>
     body { font-family: sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -184,6 +187,9 @@ HTML_PAGE = """
       fbSubmit.textContent = 'Send to Gmail';
       fbSubmit.disabled = false;
     };
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
   </script>
 </body>
 </html>
@@ -233,6 +239,28 @@ def feedback():
     if res.status_code == 200:
         return jsonify({"ok": True, "status": "Feedback sent to Admin! Thank you."})
     return jsonify({"ok": False, "status": "Could not send feedback right now."})
+
+
+@app.route("/icon.svg")
+def icon():
+    svg = '<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#2563eb"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="220" font-weight="bold">AI</text></svg>'
+    return svg, 200, {"Content-Type": "image/svg+xml"}
+
+@app.route("/manifest.json")
+def manifest():
+    return jsonify({
+        "name": "My AI",
+        "short_name": "My AI",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#121212",
+        "theme_color": "#121212",
+        "icons": [{"src": "/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable"}]
+    })
+
+@app.route("/sw.js")
+def sw():
+    return "self.addEventListener('fetch', () => {});", 200, {"Content-Type": "application/javascript"}
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
