@@ -30,6 +30,11 @@ HTML_PAGE = """
     .msg { padding: 10px 14px; border-radius: 14px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; }
     .user { background: #2563eb; align-self: flex-end; }
     .ai { background: #262626; align-self: flex-start; }
+    .typing { display: inline-flex; align-items: center; gap: 5px; padding: 14px 18px; }
+    .typing span { width: 8px; height: 8px; background: #aaa; border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; }
+    .typing span:nth-child(1) { animation-delay: -0.32s; }
+    .typing span:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
     form { display: flex; padding: 10px; background: #1e1e1e; gap: 8px; }
     input { flex: 1; padding: 12px; border-radius: 20px; border: none; background: #2c2c2c; color: #fff; font-size: 16px; }
     button { padding: 12px 18px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: bold; }
@@ -52,19 +57,34 @@ HTML_PAGE = """
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
     }
+    function showTyping() {
+      const div = document.createElement('div');
+      div.className = 'msg ai typing';
+      div.innerHTML = '<span></span><span></span><span></span>';
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = input.value.trim();
       if (!text) return;
       addMsg(text, 'user');
       input.value = '';
-      const res = await fetch('/chat', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({message: text})
-      });
-      const data = await res.json();
-      addMsg(data.reply, 'ai');
+      const typingBubble = showTyping();
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({message: text})
+        });
+        const data = await res.json();
+        typingBubble.remove();
+        addMsg(data.reply, 'ai');
+      } catch (err) {
+        typingBubble.remove();
+        addMsg('Error connecting to AI.', 'ai');
+      }
     };
   </script>
 </body>
@@ -97,4 +117,5 @@ def chat():
         return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
