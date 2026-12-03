@@ -8,11 +8,8 @@ api_key = os.getenv("GEMINI_API_KEY")
 
 app = Flask(__name__)
 
-# 1. CUSTOM PERSONALITY (Change this to whatever you want!)
+# 1. CUSTOM PERSONALITY
 SYSTEM_PROMPT = "You are a witty, helpful personal AI assistant built on Android. Keep answers clear and friendly."
-
-# 2. CONVERSATION MEMORY
-chat_history = []
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
 path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
@@ -41,7 +38,7 @@ HTML_PAGE = """
   </style>
 </head>
 <body>
-  <div id="chat"><div class="msg ai">Hey! I'm online and I remember our conversation. Ask me anything!</div></div>
+  <div id="chat"><div class="msg ai">Hey! I'm online and your chat here is completely private. Ask me anything!</div></div>
   <form id="form">
     <input id="input" placeholder="Type a message..." autocomplete="off" required />
     <button type="submit">Send</button>
@@ -50,6 +47,9 @@ HTML_PAGE = """
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
+    // Private conversation memory stored only on this user's device
+    let userHistory = [];
+
     function addMsg(text, cls) {
       const div = document.createElement('div');
       div.className = 'msg ' + cls;
@@ -71,16 +71,21 @@ HTML_PAGE = """
       if (!text) return;
       addMsg(text, 'user');
       input.value = '';
+      userHistory.push({ role: 'user', parts: [{ text: text }] });
+
       const typingBubble = showTyping();
       try {
         const res = await fetch('/chat', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({message: text})
+          body: JSON.stringify({ history: userHistory })
         });
         const data = await res.json();
         typingBubble.remove();
         addMsg(data.reply, 'ai');
+        if (!data.reply.startsWith('Error ')) {
+          userHistory.push({ role: 'model', parts: [{ text: data.reply }] });
+        }
       } catch (err) {
         typingBubble.remove();
         addMsg('Error connecting to AI.', 'ai');
@@ -97,21 +102,19 @@ def home():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    user_msg = request.json.get("message", "")
-    chat_history.append({"role": "user", "parts": [{"text": user_msg}]})
+    user_history = request.json.get("history", [])
 
     response = requests.post(
         GEMINI_URL,
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         json={
             "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": chat_history
+            "contents": user_history
         }
     )
 
     if response.status_code == 200:
         reply = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-        chat_history.append({"role": "model", "parts": [{"text": reply}]})
         return jsonify({"reply": reply})
     else:
         return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
