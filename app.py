@@ -309,6 +309,20 @@ def manifest():
 def sw():
     return "self.addEventListener('fetch', () => {});", 200, {"Content-Type": "application/javascript"}
 
+
+@app.route("/.well-known/assetlinks.json")
+def assetlinks():
+    return jsonify([{
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "com.onrender.doings_ai.twa",
+            "sha256_cert_fingerprints": [
+                "B2:57:0F:DD:8F:CD:36:B6:97:CF:C2:05:21:33:A6:D5:45:50:30:A5:F8:36:B5:4C:E5:94:E7:E3:FE:5F:7B:44"
+            ]
+        }
+    }])
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
