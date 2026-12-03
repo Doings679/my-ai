@@ -5,10 +5,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
+WEB3FORMS_KEY = "22520c20-2660-4143-9dcb-074a7d0fa249"
 
 app = Flask(__name__)
 
-# 1. CUSTOM PERSONALITY
 SYSTEM_PROMPT = "You are a witty, helpful personal AI assistant built on Android. Keep answers clear and friendly."
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
@@ -25,7 +25,8 @@ HTML_PAGE = """
     body { font-family: sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; }
     header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #1e1e1e; border-bottom: 1px solid #2c2c2c; }
     header span { font-weight: bold; font-size: 16px; }
-    #clear-btn { background: #2c2c2c; color: #ccc; border: none; padding: 6px 12px; border-radius: 14px; font-size: 13px; cursor: pointer; }
+    .header-btns { display: flex; gap: 8px; }
+    .top-btn { background: #2c2c2c; color: #ccc; border: none; padding: 6px 12px; border-radius: 14px; font-size: 13px; cursor: pointer; }
     #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .msg { padding: 10px 14px; border-radius: 14px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; }
     .user { background: #2563eb; align-self: flex-end; }
@@ -35,21 +36,46 @@ HTML_PAGE = """
     .typing span:nth-child(1) { animation-delay: -0.32s; }
     .typing span:nth-child(2) { animation-delay: -0.16s; }
     @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
-    form { display: flex; padding: 10px; background: #1e1e1e; gap: 8px; }
-    input { flex: 1; padding: 12px; border-radius: 20px; border: none; background: #2c2c2c; color: #fff; font-size: 16px; }
-    button[type="submit"] { padding: 12px 18px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: bold; }
+    form#form { display: flex; padding: 10px; background: #1e1e1e; gap: 8px; }
+    input, textarea { padding: 12px; border-radius: 16px; border: none; background: #2c2c2c; color: #fff; font-size: 15px; font-family: inherit; }
+    form#form input { flex: 1; border-radius: 20px; }
+    button[type="submit"] { padding: 12px 18px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer; }
+    /* Feedback Modal */
+    #fb-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { background: #1e1e1e; padding: 20px; border-radius: 18px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+    .close-btn { background: none; border: none; color: #aaa; font-size: 20px; cursor: pointer; }
   </style>
 </head>
 <body>
   <header>
     <span>My AI</span>
-    <button id="clear-btn" type="button">Clear Chat</button>
+    <div class="header-btns">
+      <button id="fb-open" class="top-btn" type="button">Feedback</button>
+      <button id="clear-btn" class="top-btn" type="button">Clear Chat</button>
+    </div>
   </header>
   <div id="chat"></div>
   <form id="form">
     <input id="input" placeholder="Type a message..." autocomplete="off" required />
     <button type="submit">Send</button>
   </form>
+
+  <!-- Feedback Popup -->
+  <div id="fb-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>Send Feedback to Admin</span>
+        <button id="fb-close" class="close-btn" type="button">&times;</button>
+      </div>
+      <form id="fb-form" style="display:flex; flex-direction:column; gap:10px;">
+        <input id="fb-name" placeholder="Your name or email (optional)" />
+        <textarea id="fb-text" rows="4" placeholder="Write your suggestion, bug report, or feedback..." required></textarea>
+        <button type="submit" id="fb-submit">Send to Gmail</button>
+      </form>
+    </div>
+  </div>
+
   <script>
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
@@ -121,6 +147,39 @@ HTML_PAGE = """
         addMsg('Error connecting to AI.', 'ai');
       }
     };
+
+    // Feedback Modal Logic
+    const fbModal = document.getElementById('fb-modal');
+    const fbForm = document.getElementById('fb-form');
+    const fbSubmit = document.getElementById('fb-submit');
+    document.getElementById('fb-open').onclick = () => { fbModal.style.display = 'flex'; };
+    document.getElementById('fb-close').onclick = () => { fbModal.style.display = 'none'; };
+
+    fbForm.onsubmit = async (e) => {
+      e.preventDefault();
+      fbSubmit.textContent = 'Sending...';
+      fbSubmit.disabled = true;
+      try {
+        const res = await fetch('/feedback', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
+            message: document.getElementById('fb-text').value.trim()
+          })
+        });
+        const data = await res.json();
+        alert(data.status);
+        if (data.ok) {
+          fbForm.reset();
+          fbModal.style.display = 'none';
+        }
+      } catch (err) {
+        alert('Failed to send feedback.');
+      }
+      fbSubmit.textContent = 'Send to Gmail';
+      fbSubmit.disabled = false;
+    };
   </script>
 </body>
 </html>
@@ -154,6 +213,22 @@ def chat():
         return jsonify({"reply": reply})
     else:
         return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
+
+@app.route("/feedback", methods=["POST"])
+def feedback():
+    data = request.json or {}
+    res = requests.post(
+        "https://web3forms.com",
+        json={
+            "access_key": WEB3FORMS_KEY,
+            "subject": "New Feedback from My AI App",
+            "from_name": data.get("name", "Anonymous User"),
+            "message": data.get("message", "")
+        }
+    )
+    if res.status_code == 200:
+        return jsonify({"ok": True, "status": "Feedback sent to Admin! Thank you."})
+    return jsonify({"ok": False, "status": "Could not send feedback right now."})
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
