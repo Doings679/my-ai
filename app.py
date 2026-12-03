@@ -160,19 +160,23 @@ HTML_PAGE = """
       fbSubmit.textContent = 'Sending...';
       fbSubmit.disabled = true;
       try {
-        const res = await fetch('/feedback', {
+        const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
           body: JSON.stringify({
-            name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
+            access_key: '79fb01d0-253a-495b-aaa5-d7114c1d7430',
+            subject: 'New Feedback from My AI App',
+            from_name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
             message: document.getElementById('fb-text').value.trim()
           })
         });
         const data = await res.json();
-        alert(data.status);
-        if (data.ok) {
+        if (data.success) {
+          alert('Feedback sent to Admin! Thank you.');
           fbForm.reset();
           fbModal.style.display = 'none';
+        } else {
+          alert('Error: ' + (data.message || 'Could not send feedback.'));
         }
       } catch (err) {
         alert('Failed to send feedback.');
