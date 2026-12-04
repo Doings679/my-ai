@@ -113,7 +113,7 @@ HTML_PAGE = """
   </div>
 
   <form id="form">
-    <input type="file" id="img-input" accept="image/*" style="display:none;" />
+    <input type="file" id="img-input" accept="image/*" style="position:fixed;left:-9999px;opacity:0;" />
     <button id="img-btn" type="button" title="Attach image">&#128247;</button>
     <input id="input" type="text" placeholder="Ask DL. X anything..." autocomplete="off" />
     <button type="submit">Send</button>
