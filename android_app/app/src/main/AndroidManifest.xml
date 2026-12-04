@@ -4,7 +4,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
-        android:label="My AI"
+        android:label="DL. X"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"

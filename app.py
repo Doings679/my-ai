@@ -23,7 +23,7 @@ HTML_PAGE = """
   <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/svg+xml">
-  <title>My AI</title>
+  <title>DL. X</title>
   <style>
     body { font-family: sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; }
     header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #1e1e1e; border-bottom: 1px solid #2c2c2c; }
@@ -52,7 +52,7 @@ HTML_PAGE = """
 </head>
 <body>
   <header>
-    <span>My AI</span>
+    <span>DL. X</span>
     <div class="header-btns">
       <button id="fb-open" class="top-btn" type="button">Feedback</button>
       <button id="clear-btn" class="top-btn" type="button">Clear Chat</button>
