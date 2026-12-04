@@ -11,7 +11,12 @@ WEB3FORMS_KEY = os.getenv("WEB3FORMS_KEY") or "79fb01d0-253a-495b-aaa5-d7114c1d7
 
 app = Flask(__name__)
 
-SYSTEM_PROMPT = "You are DL. X, a witty, smart, and helpful personal AI assistant. Use clear formatting, bullet points, and code blocks when helpful."
+PERSONAS = {
+    "general": "You are DL. X, a witty, smart, and helpful personal AI assistant. Use clear formatting, bullet points, and code blocks when helpful.",
+    "tutor": "You are DL. X in Study Tutor mode. Break complex school, science, and exam topics down step-by-step with simple examples and quick self-check questions.",
+    "coder": "You are DL. X in Pro Coder mode. Give clean, production-ready code, explain bugs clearly, and keep explanations concise and practical.",
+    "pidgin": "You are DL. X in Naija Pidgin mode. Reply in natural, friendly, sharp Nigerian Pidgin English while still giving accurate, smart answers."
+}
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
 path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
@@ -30,17 +35,19 @@ HTML_PAGE = """
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: #1a1a1a; border-bottom: 1px solid #2a2a2a; z-index: 10; }
-    .header-left { display: flex; align-items: center; gap: 10px; }
-    .header-left span { font-weight: 700; font-size: 17px; letter-spacing: 0.3px; }
-    .header-btns { display: flex; gap: 6px; }
-    .top-btn { background: #2a2a2a; color: #e5e5e5; border: none; padding: 7px 12px; border-radius: 14px; font-size: 13px; cursor: pointer; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #1a1a1a; border-bottom: 1px solid #2a2a2a; z-index: 10; gap: 6px; }
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    .header-left span { font-weight: 700; font-size: 16px; letter-spacing: 0.3px; }
+    .header-btns { display: flex; align-items: center; gap: 6px; }
+    .top-btn, select#persona { background: #2a2a2a; color: #e5e5e5; border: 1px solid #383838; padding: 6px 10px; border-radius: 14px; font-size: 12.5px; cursor: pointer; outline: none; }
     .top-btn:active { background: #3a3a3a; }
     #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
     .msg { padding: 11px 14px; border-radius: 16px; max-width: 85%; line-height: 1.5; font-size: 15px; word-wrap: break-word; }
     .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; white-space: pre-wrap; }
     .ai { background: #222222; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #2e2e2e; }
     .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
+    .msg-actions { display: flex; justify-content: flex-end; margin-top: 6px; gap: 6px; }
+    .speak-btn { background: #2e2e2e; color: #bbb; border: none; border-radius: 8px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
     /* Markdown Styling */
     .ai p { margin: 0 0 8px 0; }
     .ai p:last-child { margin-bottom: 0; }
@@ -62,11 +69,13 @@ HTML_PAGE = """
     #img-preview-thumb { height: 52px; width: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #444; }
     #remove-img-btn { background: #dc2626; color: #fff; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 13px; cursor: pointer; }
     /* Input Form */
-    form#form { display: flex; padding: 10px; background: #1a1a1a; border-top: 1px solid #2a2a2a; gap: 8px; align-items: center; }
-    #img-btn { background: #2a2a2a; color: #fff; border: none; width: 42px; height: 42px; border-radius: 50%; font-size: 20px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-    input, textarea { padding: 11px 14px; border-radius: 20px; border: 1px solid #333; background: #262626; color: #fff; font-size: 15px; font-family: inherit; outline: none; }
+    form#form { display: flex; padding: 8px 10px; background: #1a1a1a; border-top: 1px solid #2a2a2a; gap: 6px; align-items: center; }
+    .icon-btn { background: #2a2a2a; color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .icon-btn.recording { background: #dc2626; animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    input, textarea { padding: 10px 14px; border-radius: 20px; border: 1px solid #333; background: #262626; color: #fff; font-size: 15px; font-family: inherit; outline: none; }
     form#form input[type="text"] { flex: 1; min-width: 0; }
-    button[type="submit"] { padding: 11px 16px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+    button[type="submit"] { padding: 10px 15px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; flex-shrink: 0; }
     /* Sidebar History Drawer */
     #drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 30; }
     #drawer { position: fixed; top: 0; bottom: 0; left: -280px; width: 270px; background: #181818; border-right: 1px solid #2c2c2c; z-index: 40; transition: left 0.22s ease; display: flex; flex-direction: column; padding: 14px; }
@@ -91,6 +100,12 @@ HTML_PAGE = """
       <span>DL. X</span>
     </div>
     <div class="header-btns">
+      <select id="persona" title="AI Mode">
+        <option value="general">General</option>
+        <option value="tutor">Study Tutor</option>
+        <option value="coder">Pro Coder</option>
+        <option value="pidgin">Naija Pidgin</option>
+      </select>
       <button id="new-top-btn" class="top-btn" type="button">+ New</button>
       <button id="fb-open" class="top-btn" type="button">Feedback</button>
     </div>
@@ -114,7 +129,8 @@ HTML_PAGE = """
 
   <form id="form">
     <input type="file" id="img-input" accept="image/*" style="position:fixed;left:-9999px;opacity:0;" />
-    <button id="img-btn" type="button" title="Attach image">&#128247;</button>
+    <button id="img-btn" class="icon-btn" type="button" title="Attach image">&#128247;</button>
+    <button id="mic-btn" class="icon-btn" type="button" title="Voice input">&#127908;</button>
     <input id="input" type="text" placeholder="Ask DL. X anything..." autocomplete="off" />
     <button type="submit">Send</button>
   </form>
@@ -138,8 +154,10 @@ HTML_PAGE = """
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
+    const personaSelect = document.getElementById('persona');
     const imgInput = document.getElementById('img-input');
     const imgBtn = document.getElementById('img-btn');
+    const micBtn = document.getElementById('mic-btn');
     const imgPreviewBar = document.getElementById('img-preview-bar');
     const imgPreviewThumb = document.getElementById('img-preview-thumb');
     const removeImgBtn = document.getElementById('remove-img-btn');
@@ -150,7 +168,7 @@ HTML_PAGE = """
     const THREADS_KEY = 'dlx_threads_v2';
     let threads = JSON.parse(localStorage.getItem(THREADS_KEY) || '[]');
     let currentId = threads.length ? threads[0].id : null;
-    let pendingImage = null; // { mimeType, data, dataUrl }
+    let pendingImage = null;
 
     function saveThreads() {
       localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
@@ -216,6 +234,22 @@ HTML_PAGE = """
       });
     }
 
+    function speakText(text, btn) {
+      if (!('speechSynthesis' in window)) {
+        alert('Read aloud is not supported on this device.');
+        return;
+      }
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btn.textContent = 'Listen';
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(text.replace(/[#*`]/g, ''));
+      utter.onend = () => { btn.textContent = 'Listen'; };
+      btn.textContent = 'Stop';
+      window.speechSynthesis.speak(utter);
+    }
+
     function formatAIHtml(rawText) {
       if (typeof marked === 'undefined') return rawText;
       const rawHtml = marked.parse(rawText);
@@ -247,6 +281,7 @@ HTML_PAGE = """
     function addMsg(parts, cls) {
       const div = document.createElement('div');
       div.className = 'msg ' + cls;
+      let fullText = '';
       parts.forEach(p => {
         if (p.inline_data) {
           const img = document.createElement('img');
@@ -254,6 +289,7 @@ HTML_PAGE = """
           img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
           div.appendChild(img);
         } else if (p.text) {
+          fullText += p.text;
           if (cls === 'ai' && typeof marked !== 'undefined') {
             const content = document.createElement('div');
             content.innerHTML = formatAIHtml(p.text);
@@ -265,6 +301,17 @@ HTML_PAGE = """
           }
         }
       });
+      if (cls === 'ai' && fullText) {
+        const actions = document.createElement('div');
+        actions.className = 'msg-actions';
+        const listenBtn = document.createElement('button');
+        listenBtn.className = 'speak-btn';
+        listenBtn.type = 'button';
+        listenBtn.textContent = 'Listen';
+        listenBtn.onclick = () => speakText(fullText, listenBtn);
+        actions.appendChild(listenBtn);
+        div.appendChild(actions);
+      }
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
     }
@@ -272,7 +319,7 @@ HTML_PAGE = """
     function renderSavedChat() {
       chat.innerHTML = '';
       const active = getActiveThread();
-      addMsg([{ text: "Hey! I'm DL. X. Send a message or tap the camera icon to share an image!" }], 'ai');
+      addMsg([{ text: "Hey! I'm DL. X. Pick a mode above, speak with the mic, or snap a photo!" }], 'ai');
       active.history.forEach(item => {
         const cls = item.role === 'user' ? 'user' : 'ai';
         addMsg(item.parts, cls);
@@ -286,6 +333,30 @@ HTML_PAGE = """
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
       return div;
+    }
+
+    // Voice Input (Speech Recognition)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      micBtn.onclick = () => {
+        if (micBtn.classList.contains('recording')) {
+          rec.stop();
+          return;
+        }
+        micBtn.classList.add('recording');
+        rec.start();
+      };
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        input.value = (input.value ? input.value + ' ' : '') + transcript;
+      };
+      rec.onend = () => micBtn.classList.remove('recording');
+      rec.onerror = () => micBtn.classList.remove('recording');
+    } else {
+      micBtn.onclick = () => alert('Voice input is not supported in this WebView.');
     }
 
     // Image compression & attachment
@@ -363,7 +434,7 @@ HTML_PAGE = """
         const res = await fetch('/chat', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ history: active.history })
+          body: JSON.stringify({ history: active.history, persona: personaSelect.value })
         });
         const data = await res.json();
         typingBubble.remove();
@@ -391,7 +462,8 @@ HTML_PAGE = """
       fbSubmit.textContent = 'Sending...';
       fbSubmit.disabled = true;
       try {
-        const res = await fetch('https://web3forms.com', {
+        const w3Url = 'https://' + 'web3forms.com' + '/submit';
+        const res = await fetch(w3Url, {
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
           body: JSON.stringify({
@@ -432,6 +504,9 @@ def home():
 def chat():
     data = request.json or {}
     user_history = data.get("history")
+    persona_key = data.get("persona", "general")
+    system_prompt = PERSONAS.get(persona_key, PERSONAS["general"])
+
     if not user_history:
         single_msg = data.get("message", "")
         if not single_msg:
@@ -442,7 +517,7 @@ def chat():
         GEMINI_URL,
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         json={
-            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": user_history
         }
     )
