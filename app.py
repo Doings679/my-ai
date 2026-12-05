@@ -187,7 +187,7 @@ HTML_PAGE = """
     </div>
   </div>
 
-    <script>
+      <script>
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
@@ -260,6 +260,7 @@ HTML_PAGE = """
         threadList.appendChild(item);
       });
     }
+
     function appendMessage(role, text, imgData) {
       const div = document.createElement('div');
       div.className = 'msg ' + role;
@@ -277,7 +278,7 @@ HTML_PAGE = """
         }
       } else {
         const content = document.createElement('div');
-        content.innerHTML = window.marked ? marked.parse(text) : text.replace(/</g, '&lt;').replace(/\n/g, '<br>');
+        content.innerHTML = window.marked ? marked.parse(text) : text.replace(/</g, '&lt;').replace(/\\n/g, '<br>');
         content.querySelectorAll('pre').forEach(pre => {
           const wrap = document.createElement('div'); wrap.className = 'code-wrap';
           const hdr = document.createElement('div'); hdr.className = 'code-header'; hdr.innerHTML = '<span>Code</span>';
@@ -323,6 +324,19 @@ HTML_PAGE = """
       updateSendState();
     };
 
+    function toGeminiHistory(msgs) {
+      return msgs.slice(-10).map(m => {
+        const parts = [];
+        if (m.text) parts.push({ text: m.text });
+        if (m.image && m.image.includes(',')) {
+          const [hdr, b64] = m.image.split(',', 2);
+          const mime = hdr.split(';')[0].replace('data:', '') || 'image/jpeg';
+          parts.push({ inline_data: { mime_type: mime, data: b64 } });
+        }
+        return { role: m.role === 'user' ? 'user' : 'model', parts };
+      }).filter(x => x.parts.length > 0);
+    }
+
     form.onsubmit = async e => {
       e.preventDefault();
       const text = input.value.trim(), img = attachedImage;
@@ -347,7 +361,7 @@ HTML_PAGE = """
         const res = await fetch('/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, image: img, history: t.messages.slice(-10), persona: personaSelect.value })
+          body: JSON.stringify({ history: toGeminiHistory(t.messages), persona: personaSelect.value })
         });
         const d = await res.json();
         typing.remove();
@@ -398,6 +412,7 @@ HTML_PAGE = """
     renderThreads();
     renderChat();
   </script>
+
 
 </body>
 </html>
