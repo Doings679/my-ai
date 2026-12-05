@@ -187,86 +187,218 @@ HTML_PAGE = """
     </div>
   </div>
 
-  <script>
-const chat = document.getElementById('chat'), form = document.getElementById('form'), input = document.getElementById('input'), sendBtn = document.getElementById('send-btn');
-const personaSelect = document.getElementById('persona'), plusBtn = document.getElementById('plus-btn'), camBtn = document.getElementById('cam-btn');
-const imgInput = document.getElementById('img-input'), camInput = document.getElementById('cam-input');
-const previewBar = document.getElementById('img-preview-bar'), previewThumb = document.getElementById('img-preview-thumb'), removeImgBtn = document.getElementById('remove-img-btn');
-const micBtn = document.getElementById('mic-btn'), recBar = document.getElementById('recording-bar'), recStatus = document.getElementById('rec-status');
-const recCancel = document.getElementById('rec-cancel'), recDone = document.getElementById('rec-done');
-const drawer = document.getElementById('drawer'), backdrop = document.getElementById('drawer-backdrop'), threadList = document.getElementById('thread-list');
+    <script>
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('form');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('send-btn');
+    const personaSelect = document.getElementById('persona');
+    const plusBtn = document.getElementById('plus-btn');
+    const camBtn = document.getElementById('cam-btn');
+    const imgInput = document.getElementById('img-input');
+    const camInput = document.getElementById('cam-input');
+    const previewBar = document.getElementById('img-preview-bar');
+    const previewThumb = document.getElementById('img-preview-thumb');
+    const removeImgBtn = document.getElementById('remove-img-btn');
+    const drawer = document.getElementById('drawer');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const threadList = document.getElementById('thread-list');
 
-let attachedImage = null, threads = JSON.parse(localStorage.getItem('dlx_threads') || '[]'), currentId = localStorage.getItem('dlx_current') || null;
-function updateSendState() { if (sendBtn) sendBtn.classList.toggle('ready', !!(input.value.trim() || attachedImage)); }
-input.addEventListener('input', updateSendState);
-function saveThreads() { localStorage.setItem('dlx_threads', JSON.stringify(threads)); if (currentId) localStorage.setItem('dlx_current', currentId); }
-function getCurrentThread() { let t = threads.find(x => x.id === currentId); if (!t) { t = { id: Date.now().toString(), title: 'New Chat', messages: [] }; threads.unshift(t); currentId = t.id; saveThreads(); } return t; }
-function startNewChat() { const t = { id: Date.now().toString(), title: 'New Chat', messages: [] }; threads.unshift(t); currentId = t.id; saveThreads(); renderThreads(); renderChat(); closeDrawer(); }
-function renderThreads() {
-  threadList.innerHTML = '';
-  threads.forEach(t => {
-    const item = document.createElement('div'); item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
-    const title = document.createElement('span'); title.className = 'thread-title'; title.textContent = t.title;
-    title.onclick = () => { currentId = t.id; saveThreads(); renderThreads(); renderChat(); closeDrawer(); };
-    const del = document.createElement('button'); del.className = 'del-thread'; del.textContent = '×';
-    del.onclick = e => { e.stopPropagation(); threads = threads.filter(x => x.id !== t.id); if (currentId === t.id) currentId = threads[0] ? threads[0].id : null; saveThreads(); renderThreads(); renderChat(); };
-    item.append(title, del); threadList.appendChild(item);
-  });
-}
-function appendMessage(role, text, imgData) {
-  const div = document.createElement('div'); div.className = 'msg ' + role;
-  if (imgData) { const img = document.createElement('img'); img.src = imgData; img.className = 'chat-img'; div.appendChild(img); }
-  if (role === 'user') { if (text) { const s = document.createElement('span'); s.textContent = text; div.appendChild(s); } }
-  else {
-    const content = document.createElement('div');
-    content.innerHTML = window.marked ? marked.parse(text) : text.replace(/</g, '&lt;').replace(/\n/g, '<br>');
-    div.appendChild(content);
-  }
-  chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
-}
-function renderChat() {
-  chat.innerHTML = ''; const t = getCurrentThread();
-  if (t.messages.length === 0) { appendMessage('ai', 'Hey! I\'m **DL. X**. Ask anything, tap **+** for a photo, or tap the mic to talk.'); return; }
-  t.messages.forEach(m => appendMessage(m.role, m.text, m.image));
-}
-function pickFile(el) {
-  const f = el && el.files && el.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => { attachedImage = r.result; previewThumb.src = attachedImage; previewBar.style.display = 'flex'; updateSendState(); }; r.readAsDataURL(f);
-}
-if (plusBtn && imgInput) { plusBtn.onclick = () => { imgInput.value = ''; imgInput.click(); }; imgInput.onchange = () => pickFile(imgInput); }
-if (camBtn && camInput) { camBtn.onclick = () => { camInput.value = ''; camInput.click(); }; camInput.onchange = () => pickFile(camInput); }
-if (removeImgBtn) removeImgBtn.onclick = () => { attachedImage = null; previewBar.style.display = 'none'; updateSendState(); };
+    let attachedImage = null;
+    let threads = JSON.parse(localStorage.getItem('dlx_threads') || '[]');
+    let currentId = localStorage.getItem('dlx_current') || null;
 
-form.onsubmit = async e => {
-  e.preventDefault(); const text = input.value.trim(), img = attachedImage; if (!text && !img) return;
-  const t = getCurrentThread(); if (t.messages.length === 0 && text) { t.title = text.slice(0, 32); renderThreads(); }
-  t.messages.push({ role: 'user', text, image: img }); saveThreads(); appendMessage('user', text, img);
-  input.value = ''; attachedImage = null; previewBar.style.display = 'none'; updateSendState();
-  const typing = document.createElement('div'); typing.className = 'msg ai typing'; typing.innerHTML = '<span></span><span></span><span></span>';
-  chat.appendChild(typing); chat.scrollTop = chat.scrollHeight;
-  try {
-    const res = await fetch('/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history: t.messages.slice(-10), persona: personaSelect.value }) });
-    const d = await res.json(); typing.remove();
-    const reply = d.reply || d.error || 'No response.';
-    t.messages.push({ role: 'ai', text: reply }); saveThreads(); appendMessage('ai', reply);
-  } catch (err) { typing.remove(); appendMessage('ai', 'Connection error.'); }
-};
-function openDrawer() { drawer.classList.add('open'); backdrop.style.display = 'block'; }
-function closeDrawer() { drawer.classList.remove('open'); backdrop.style.display = 'none'; }
-document.getElementById('menu-btn').onclick = openDrawer; backdrop.onclick = closeDrawer;
-document.getElementById('new-chat-btn').onclick = startNewChat; document.getElementById('new-top-btn').onclick = startNewChat;
-const fbModal = document.getElementById('fb-modal');
-document.getElementById('fb-open').onclick = () => fbModal.style.display = 'flex';
-document.getElementById('fb-close').onclick = () => fbModal.style.display = 'none';
-document.getElementById('fb-send').onclick = async () => {
-  const msg = document.getElementById('fb-text').value.trim(), st = document.getElementById('fb-status'); if (!msg) return;
-  st.textContent = 'Sending...';
-  const res = await fetch('/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg }) });
-  const d = await res.json(); st.textContent = d.ok ? 'Sent!' : 'Failed.'; if (d.ok) document.getElementById('fb-text').value = '';
-};
-renderThreads(); renderChat();
+    function updateSendState() {
+      if (sendBtn) sendBtn.classList.toggle('ready', !!(input.value.trim() || attachedImage));
+    }
+    input.addEventListener('input', updateSendState);
 
-</script>
+    function saveThreads() {
+      localStorage.setItem('dlx_threads', JSON.stringify(threads));
+      if (currentId) localStorage.setItem('dlx_current', currentId);
+    }
+    function getCurrentThread() {
+      let t = threads.find(x => x.id === currentId);
+      if (!t) {
+        t = { id: Date.now().toString(), title: 'New Chat', messages: [] };
+        threads.unshift(t);
+        currentId = t.id;
+        saveThreads();
+      }
+      return t;
+    }
+    function startNewChat() {
+      const t = { id: Date.now().toString(), title: 'New Chat', messages: [] };
+      threads.unshift(t);
+      currentId = t.id;
+      saveThreads();
+      renderThreads();
+      renderChat();
+      closeDrawer();
+    }
+    function renderThreads() {
+      threadList.innerHTML = '';
+      threads.forEach(t => {
+        const item = document.createElement('div');
+        item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
+        const title = document.createElement('span');
+        title.className = 'thread-title';
+        title.textContent = t.title;
+        title.onclick = () => { currentId = t.id; saveThreads(); renderThreads(); renderChat(); closeDrawer(); };
+        const del = document.createElement('button');
+        del.className = 'del-thread';
+        del.textContent = '×';
+        del.onclick = e => {
+          e.stopPropagation();
+          threads = threads.filter(x => x.id !== t.id);
+          if (currentId === t.id) currentId = threads[0] ? threads[0].id : null;
+          saveThreads();
+          renderThreads();
+          renderChat();
+        };
+        item.append(title, del);
+        threadList.appendChild(item);
+      });
+    }
+    function appendMessage(role, text, imgData) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      if (imgData) {
+        const img = document.createElement('img');
+        img.src = imgData;
+        img.className = 'chat-img';
+        div.appendChild(img);
+      }
+      if (role === 'user') {
+        if (text) {
+          const s = document.createElement('span');
+          s.textContent = text;
+          div.appendChild(s);
+        }
+      } else {
+        const content = document.createElement('div');
+        content.innerHTML = window.marked ? marked.parse(text) : text.replace(/</g, '&lt;').replace(/\n/g, '<br>');
+        content.querySelectorAll('pre').forEach(pre => {
+          const wrap = document.createElement('div'); wrap.className = 'code-wrap';
+          const hdr = document.createElement('div'); hdr.className = 'code-header'; hdr.innerHTML = '<span>Code</span>';
+          const copyBtn = document.createElement('button'); copyBtn.className = 'copy-code-btn'; copyBtn.textContent = 'Copy';
+          copyBtn.onclick = () => { navigator.clipboard.writeText(pre.innerText); copyBtn.textContent = 'Copied!'; setTimeout(() => copyBtn.textContent = 'Copy', 1500); };
+          hdr.appendChild(copyBtn); pre.parentNode.insertBefore(wrap, pre); wrap.append(hdr, pre);
+        });
+        div.appendChild(content);
+      }
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+    function renderChat() {
+      chat.innerHTML = '';
+      const t = getCurrentThread();
+      if (t.messages.length === 0) {
+        appendMessage('ai', 'Hey! I\'m **DL. X**. Ask anything or tap **+** to attach a photo.');
+        return;
+      }
+      t.messages.forEach(m => appendMessage(m.role, m.text, m.image));
+    }
+    function handleFile(el) {
+      const f = el && el.files && el.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        attachedImage = r.result;
+        previewThumb.src = attachedImage;
+        previewBar.style.display = 'flex';
+        updateSendState();
+      };
+      r.readAsDataURL(f);
+    }
+    plusBtn.onclick = () => { imgInput.value = ''; imgInput.click(); };
+    imgInput.onchange = () => handleFile(imgInput);
+    camBtn.onclick = () => { camInput.value = ''; camInput.click(); };
+    camInput.onchange = () => handleFile(camInput);
+    removeImgBtn.onclick = () => {
+      attachedImage = null;
+      imgInput.value = '';
+      camInput.value = '';
+      previewBar.style.display = 'none';
+      updateSendState();
+    };
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = input.value.trim(), img = attachedImage;
+      if (!text && !img) return;
+      const t = getCurrentThread();
+      if (t.messages.length === 0 && text) { t.title = text.slice(0, 32); renderThreads(); }
+      t.messages.push({ role: 'user', text, image: img });
+      saveThreads();
+      appendMessage('user', text, img);
+      input.value = '';
+      attachedImage = null;
+      previewBar.style.display = 'none';
+      updateSendState();
+
+      const typing = document.createElement('div');
+      typing.className = 'msg ai typing';
+      typing.innerHTML = '<span></span><span></span><span></span>';
+      chat.appendChild(typing);
+      chat.scrollTop = chat.scrollHeight;
+
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, image: img, history: t.messages.slice(-10), persona: personaSelect.value })
+        });
+        const d = await res.json();
+        typing.remove();
+        const reply = d.reply || d.error || 'No response.';
+        t.messages.push({ role: 'ai', text: reply });
+        saveThreads();
+        appendMessage('ai', reply);
+      } catch (err) {
+        typing.remove();
+        appendMessage('ai', 'Connection error.');
+      }
+    };
+
+    function openDrawer() { drawer.classList.add('open'); backdrop.style.display = 'block'; }
+    function closeDrawer() { drawer.classList.remove('open'); backdrop.style.display = 'none'; }
+    document.getElementById('menu-btn').onclick = openDrawer;
+    backdrop.onclick = closeDrawer;
+    document.getElementById('new-chat-btn').onclick = startNewChat;
+    document.getElementById('new-top-btn').onclick = startNewChat;
+
+    const fbModal = document.getElementById('fb-modal');
+    const fbForm = document.getElementById('fb-form');
+    document.getElementById('fb-open').onclick = () => fbModal.style.display = 'flex';
+    document.getElementById('fb-close').onclick = () => fbModal.style.display = 'none';
+    if (fbForm) {
+      fbForm.onsubmit = async e => {
+        e.preventDefault();
+        const btn = document.getElementById('fb-submit');
+        btn.textContent = 'Sending...';
+        try {
+          const res = await fetch('https://web3forms.com', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              access_key: "{{ web3forms_key }}",
+              name: document.getElementById('fb-name').value,
+              message: document.getElementById('fb-text').value
+            })
+          });
+          btn.textContent = res.ok ? 'Sent!' : 'Failed';
+          if (res.ok) fbForm.reset();
+        } catch (err) { btn.textContent = 'Error'; }
+        setTimeout(() => btn.textContent = 'Send to Gmail', 2000);
+      };
+    }
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    renderThreads();
+    renderChat();
+  </script>
+
 </body>
 </html>
 """
