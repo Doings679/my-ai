@@ -1,103 +1,607 @@
-import os, io, zlib, struct, requests
-from flask import Flask, request, jsonify, render_template_string, Response, send_file
+import os
+import zlib
+import struct
+import requests
+from flask import Flask, request, jsonify, render_template_string
 from dotenv import load_dotenv
-from gtts import gTTS
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
-WEB3FORMS_KEY = os.getenv("WEB3FORMS_KEY")
+WEB3FORMS_KEY = os.getenv("WEB3FORMS_KEY") or "79fb01d0-253a-495b-aaa5-d7114c1d7430"
+
 app = Flask(__name__)
 
 PERSONAS = {
     "general": "You are DL. X, a witty, smart, and helpful personal AI assistant. Use clear formatting, bullet points, and code blocks when helpful.",
-    "tutor": "You are DL. X in Study Tutor mode. Break complex topics down step-by-step with simple examples and quick self-check questions.",
-    "coder": "You are DL. X in Pro Coder mode. Give clean, production-ready code and concise practical explanations.",
-    "pidgin": "You are DL. X in Naija Pidgin mode. Reply in natural, friendly, sharp Nigerian Pidgin English while giving accurate answers."
+    "tutor": "You are DL. X in Study Tutor mode. Break complex school, science, and exam topics down step-by-step with simple examples and quick self-check questions.",
+    "coder": "You are DL. X in Pro Coder mode. Give clean, production-ready code, explain bugs clearly, and keep explanations concise and practical.",
+    "pidgin": "You are DL. X in Naija Pidgin mode. Reply in natural, friendly, sharp Nigerian Pidgin English while still giving accurate, smart answers."
 }
 
-GEMINI_URL = "https://googleapis.com"
+host = ".".join(["generativelanguage", "googleapis", "com"])
+path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+GEMINI_URL = "https://" + host + path
 
-HTML_PAGE = """<!DOCTYPE html>
+HTML_PAGE = """
+<!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-  <meta name="theme-color" content="#131314">
+  <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <title>DL. X</title>
   <script src="https://jsdelivr.net"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #1a1a1a; border-bottom: 1px solid #2a2a2a; z-index: 10; gap: 6px; }
+    .header-left { display: flex; align-items: center; gap: 8px; }
+    .header-left span { font-weight: 700; font-size: 16px; letter-spacing: 0.3px; }
+    .header-btns { display: flex; align-items: center; gap: 6px; }
+    .top-btn, select#persona { background: #2a2a2a; color: #e5e5e5; border: 1px solid #383838; padding: 6px 10px; border-radius: 14px; font-size: 12.5px; cursor: pointer; outline: none; }
+    .top-btn:active { background: #3a3a3a; }
+    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { padding: 11px 14px; border-radius: 16px; max-width: 85%; line-height: 1.5; font-size: 15px; word-wrap: break-word; }
+    .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+    .ai { background: #222222; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #2e2e2e; }
+    .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
+    .msg-actions { display: flex; justify-content: flex-end; margin-top: 6px; gap: 6px; }
+    .speak-btn { background: #2e2e2e; color: #bbb; border: none; border-radius: 8px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+    /* Markdown Styling */
+    .ai p { margin: 0 0 8px 0; }
+    .ai p:last-child { margin-bottom: 0; }
+    .ai ul, .ai ol { margin: 4px 0 8px 0; padding-left: 20px; }
+    .ai code { background: #141414; padding: 2px 5px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #93c5fd; }
+    .code-wrap { position: relative; margin: 8px 0; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
+    .code-header { display: flex; justify-content: space-between; align-items: center; background: #1c1c1c; padding: 5px 10px; font-size: 12px; color: #aaa; }
+    .copy-code-btn { background: #2e2e2e; color: #fff; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+    .code-wrap pre { margin: 0; padding: 10px; overflow-x: auto; font-size: 13px; }
+    .code-wrap pre code { background: none; padding: 0; color: #e5e7eb; }
+    /* Typing Indicator */
+    .typing { display: inline-flex; align-items: center; gap: 5px; padding: 14px 18px; }
+    .typing span { width: 8px; height: 8px; background: #aaa; border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; }
+    .typing span:nth-child(1) { animation-delay: -0.32s; }
+    .typing span:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    /* Image Preview Bar */
+    #img-preview-bar { display: none; padding: 8px 12px; background: #1a1a1a; border-top: 1px solid #2a2a2a; align-items: center; gap: 10px; }
+    #img-preview-thumb { height: 52px; width: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #444; }
+    #remove-img-btn { background: #dc2626; color: #fff; border: none; border-radius: 50%; width: 22px; height: 22px; font-size: 13px; cursor: pointer; }
+    /* Input Form */
+    form#form { display: flex; padding: 8px 10px; background: #1a1a1a; border-top: 1px solid #2a2a2a; gap: 6px; align-items: center; }
+    .icon-btn { background: #2a2a2a; color: #fff; border: none; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .icon-btn.recording { background: #dc2626; animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    input, textarea { padding: 10px 14px; border-radius: 20px; border: 1px solid #333; background: #262626; color: #fff; font-size: 15px; font-family: inherit; outline: none; }
+    form#form input[type="text"] { flex: 1; min-width: 0; }
+    button[type="submit"] { padding: 10px 15px; border-radius: 20px; border: none; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+    /* Sidebar History Drawer */
+    #drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 30; }
+    #drawer { position: fixed; top: 0; bottom: 0; left: -280px; width: 270px; background: #181818; border-right: 1px solid #2c2c2c; z-index: 40; transition: left 0.22s ease; display: flex; flex-direction: column; padding: 14px; }
+    #drawer.open { left: 0; }
+    #new-chat-btn { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid #3b82f6; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+    #thread-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .thread-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: #222; cursor: pointer; font-size: 14px; color: #ddd; }
+    .thread-item.active { background: #2d3748; border: 1px solid #4a5568; color: #fff; font-weight: 600; }
+    .thread-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .del-thread { background: none; border: none; color: #888; font-size: 16px; padding: 0 4px; cursor: pointer; }
+    /* Feedback Modal */
+    #fb-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-box { background: #1e1e1e; padding: 20px; border-radius: 18px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+    .close-btn { background: none; border: none; color: #aaa; font-size: 22px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <button id="menu-btn" class="top-btn" type="button">&#9776;</button>
+      <span>DL. X</span>
+    </div>
+    <div class="header-btns">
+      <select id="persona" title="AI Mode">
+        <option value="general">General</option>
+        <option value="tutor">Study Tutor</option>
+        <option value="coder">Pro Coder</option>
+        <option value="pidgin">Naija Pidgin</option>
+      </select>
+      <button id="new-top-btn" class="top-btn" type="button">+ New</button>
+      <button id="fb-open" class="top-btn" type="button">Feedback</button>
+    </div>
+  </header>
+
+  <!-- Chat History Drawer -->
+  <div id="drawer-backdrop"></div>
+  <aside id="drawer">
+    <button id="new-chat-btn" type="button">+ Start New Chat</button>
+    <div id="thread-list"></div>
+  </aside>
+
+  <div id="chat"></div>
+
+  <!-- Image Attachment Preview -->
+  <div id="img-preview-bar">
+    <img id="img-preview-thumb" src="" alt="Preview" />
+    <span style="font-size:13px; color:#ccc; flex:1;">Image attached</span>
+    <button id="remove-img-btn" type="button">&times;</button>
+  </div>
+
+  <form id="form">
+    <input type="file" id="img-input" accept="image/*" style="position:fixed;left:-9999px;opacity:0;" />
+    <button id="img-btn" class="icon-btn" type="button" title="Attach image">&#128247;</button>
+    <button id="mic-btn" class="icon-btn" type="button" title="Voice input">&#127908;</button>
+    <input id="input" type="text" placeholder="Ask DL. X anything..." autocomplete="off" />
+    <button type="submit">Send</button>
+  </form>
+
+  <!-- Feedback Popup -->
+  <div id="fb-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>Send Feedback to Admin</span>
+        <button id="fb-close" class="close-btn" type="button">&times;</button>
+      </div>
+      <form id="fb-form" style="display:flex; flex-direction:column; gap:10px;">
+        <input id="fb-name" placeholder="Your name or email (optional)" />
+        <textarea id="fb-text" rows="4" placeholder="Write your suggestion, bug report, or feedback..." required></textarea>
+        <button type="submit" id="fb-submit">Send to Gmail</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('form');
+    const input = document.getElementById('input');
+    const personaSelect = document.getElementById('persona');
+    const imgInput = document.getElementById('img-input');
+    const imgBtn = document.getElementById('img-btn');
+    const micBtn = document.getElementById('mic-btn');
+    const imgPreviewBar = document.getElementById('img-preview-bar');
+    const imgPreviewThumb = document.getElementById('img-preview-thumb');
+    const removeImgBtn = document.getElementById('remove-img-btn');
+    const drawer = document.getElementById('drawer');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const threadList = document.getElementById('thread-list');
+
+    const THREADS_KEY = 'dlx_threads_v2';
+    let threads = JSON.parse(localStorage.getItem(THREADS_KEY) || '[]');
+    let currentId = threads.length ? threads[0].id : null;
+    let pendingImage = null;
+
+    function saveThreads() {
+      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      renderThreadList();
+    }
+
+    function getActiveThread() {
+      let t = threads.find(x => x.id === currentId);
+      if (!t) {
+        t = { id: Date.now().toString(), title: 'New Chat', history: [] };
+        threads.unshift(t);
+        currentId = t.id;
+        saveThreads();
+      }
+      return t;
+    }
+
+    function startNewChat() {
+      const t = { id: Date.now().toString(), title: 'New Chat', history: [] };
+      threads.unshift(t);
+      currentId = t.id;
+      saveThreads();
+      renderSavedChat();
+      closeDrawer();
+    }
+
+    function openDrawer() {
+      renderThreadList();
+      drawer.classList.add('open');
+      backdrop.style.display = 'block';
+    }
+    function closeDrawer() {
+      drawer.classList.remove('open');
+      backdrop.style.display = 'none';
+    }
+    document.getElementById('menu-btn').onclick = openDrawer;
+    backdrop.onclick = closeDrawer;
+    document.getElementById('new-chat-btn').onclick = startNewChat;
+    document.getElementById('new-top-btn').onclick = startNewChat;
+
+    function renderThreadList() {
+      threadList.innerHTML = '';
+      threads.forEach(t => {
+        const item = document.createElement('div');
+        item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
+        const span = document.createElement('span');
+        span.className = 'thread-title';
+        span.textContent = t.title;
+        span.onclick = () => { currentId = t.id; renderSavedChat(); renderThreadList(); closeDrawer(); };
+        const del = document.createElement('button');
+        del.className = 'del-thread';
+        del.innerHTML = '&times;';
+        del.onclick = (e) => {
+          e.stopPropagation();
+          threads = threads.filter(x => x.id !== t.id);
+          if (currentId === t.id) currentId = threads.length ? threads[0].id : null;
+          saveThreads();
+          renderSavedChat();
+        };
+        item.appendChild(span);
+        item.appendChild(del);
+        threadList.appendChild(item);
+      });
+    }
+
+    function speakText(text, btn) {
+      if (!('speechSynthesis' in window)) {
+        alert('Read aloud is not supported on this device.');
+        return;
+      }
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btn.textContent = 'Listen';
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(text.replace(/[#*`]/g, ''));
+      utter.onend = () => { btn.textContent = 'Listen'; };
+      btn.textContent = 'Stop';
+      window.speechSynthesis.speak(utter);
+    }
+
+    function formatAIHtml(rawText) {
+      if (typeof marked === 'undefined') return rawText;
+      const rawHtml = marked.parse(rawText);
+      const temp = document.createElement('div');
+      temp.innerHTML = rawHtml;
+      temp.querySelectorAll('pre').forEach(pre => {
+        const wrap = document.createElement('div');
+        wrap.className = 'code-wrap';
+        const bar = document.createElement('div');
+        bar.className = 'code-header';
+        bar.innerHTML = '<span>Code</span>';
+        const btn = document.createElement('button');
+        btn.className = 'copy-code-btn';
+        btn.type = 'button';
+        btn.textContent = 'Copy';
+        btn.onclick = () => {
+          navigator.clipboard.writeText(pre.innerText);
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+        };
+        bar.appendChild(btn);
+        pre.parentNode.insertBefore(wrap, pre);
+        wrap.appendChild(bar);
+        wrap.appendChild(pre);
+      });
+      return temp.innerHTML;
+    }
+
+    function addMsg(parts, cls) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + cls;
+      let fullText = '';
+      parts.forEach(p => {
+        if (p.inline_data) {
+          const img = document.createElement('img');
+          img.className = 'chat-img';
+          img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
+          div.appendChild(img);
+        } else if (p.text) {
+          fullText += p.text;
+          if (cls === 'ai' && typeof marked !== 'undefined') {
+            const content = document.createElement('div');
+            content.innerHTML = formatAIHtml(p.text);
+            div.appendChild(content);
+          } else {
+            const span = document.createElement('span');
+            span.textContent = p.text;
+            div.appendChild(span);
+          }
+        }
+      });
+      if (cls === 'ai' && fullText) {
+        const actions = document.createElement('div');
+        actions.className = 'msg-actions';
+        const listenBtn = document.createElement('button');
+        listenBtn.className = 'speak-btn';
+        listenBtn.type = 'button';
+        listenBtn.textContent = 'Listen';
+        listenBtn.onclick = () => speakText(fullText, listenBtn);
+        actions.appendChild(listenBtn);
+        div.appendChild(actions);
+      }
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function renderSavedChat() {
+      chat.innerHTML = '';
+      const active = getActiveThread();
+      addMsg([{ text: "Hey! I'm DL. X. Pick a mode above, speak with the mic, or snap a photo!" }], 'ai');
+      active.history.forEach(item => {
+        const cls = item.role === 'user' ? 'user' : 'ai';
+        addMsg(item.parts, cls);
+      });
+    }
+
+    function showTyping() {
+      const div = document.createElement('div');
+      div.className = 'msg ai typing';
+      div.innerHTML = '<span></span><span></span><span></span>';
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    // Voice Input (Speech Recognition)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      micBtn.onclick = () => {
+        if (micBtn.classList.contains('recording')) {
+          rec.stop();
+          return;
+        }
+        micBtn.classList.add('recording');
+        rec.start();
+      };
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        input.value = (input.value ? input.value + ' ' : '') + transcript;
+      };
+      rec.onend = () => micBtn.classList.remove('recording');
+      rec.onerror = () => micBtn.classList.remove('recording');
+    } else {
+      micBtn.onclick = () => alert('Voice input is not supported in this WebView.');
+    }
+
+    // Image compression & attachment
+    imgBtn.onclick = () => imgInput.click();
+    removeImgBtn.onclick = () => {
+      pendingImage = null;
+      imgInput.value = '';
+      imgPreviewBar.style.display = 'none';
+    };
+
+    imgInput.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 1024;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          pendingImage = {
+            mimeType: 'image/jpeg',
+            data: dataUrl.split(',')[1],
+            dataUrl: dataUrl
+          };
+          imgPreviewThumb.src = dataUrl;
+          imgPreviewBar.style.display = 'flex';
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    renderSavedChat();
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text && !pendingImage) return;
+
+      const active = getActiveThread();
+      const userParts = [];
+      if (pendingImage) {
+        userParts.push({ inline_data: { mime_type: pendingImage.mimeType, data: pendingImage.data } });
+      }
+      if (text) {
+        userParts.push({ text: text });
+      } else {
+        userParts.push({ text: "Describe or analyze this image." });
+      }
+
+      if (active.history.length === 0) {
+        active.title = (text || "Image query").slice(0, 32);
+      }
+
+      addMsg(userParts, 'user');
+      input.value = '';
+      pendingImage = null;
+      imgInput.value = '';
+      imgPreviewBar.style.display = 'none';
+
+      active.history.push({ role: 'user', parts: userParts });
+      saveThreads();
+
+      const typingBubble = showTyping();
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+        });
+        const data = await res.json();
+        typingBubble.remove();
+        const aiParts = [{ text: data.reply }];
+        addMsg(aiParts, 'ai');
+        if (!data.reply.startsWith('Error ')) {
+          active.history.push({ role: 'model', parts: aiParts });
+          saveThreads();
+        }
+      } catch (err) {
+        typingBubble.remove();
+        addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+      }
+    };
+
+    // Feedback Modal Logic
+    const fbModal = document.getElementById('fb-modal');
+    const fbForm = document.getElementById('fb-form');
+    const fbSubmit = document.getElementById('fb-submit');
+    document.getElementById('fb-open').onclick = () => { fbModal.style.display = 'flex'; };
+    document.getElementById('fb-close').onclick = () => { fbModal.style.display = 'none'; };
+
+    fbForm.onsubmit = async (e) => {
+      e.preventDefault();
+      fbSubmit.textContent = 'Sending...';
+      fbSubmit.disabled = true;
+      try {
+        const w3Url = 'https://' + 'web3forms.com' + '/submit';
+        const res = await fetch(w3Url, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: JSON.stringify({
+            access_key: '79fb01d0-253a-495b-aaa5-d7114c1d7430',
+            subject: 'New Feedback from DL. X App',
+            from_name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
+            message: document.getElementById('fb-text').value.trim()
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert('Feedback sent to Admin! Thank you.');
+          fbForm.reset();
+          fbModal.style.display = 'none';
+        } else {
+          alert('Error: ' + (data.message || 'Could not send feedback.'));
+        }
+      } catch (err) {
+        alert('Failed to send feedback.');
+      }
+      fbSubmit.textContent = 'Send to Gmail';
+      fbSubmit.disabled = false;
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+  </script>
 </body>
-</html>"""
+</html>
+"""
 
 @app.route("/")
-def index():
+def home():
     return render_template_string(HTML_PAGE)
 
-@app.route("/ask", methods=["POST"])
-def ask():
-    if not api_key: return jsonify({"error": "GEMINI_API_KEY missing"}), 500
-    data = request.get_json() or {}
-    system_prompt = PERSONAS.get(data.get("persona", "general"), PERSONAS["general"])
-    contents = []
-    for item in data.get("history", []):
-        role = "user" if item.get("role") == "user" else "model"
-        parts = []
-        if item.get("text"): parts.append({"text": item["text"]})
-        if item.get("image") and "," in item["image"]:
-            h, b64 = item["image"].split(",", 1)
-            mime = h.split(";")[0].replace("data:", "") or "image/jpeg"
-            parts.append({"inline_data": {"mime_type": mime, "data": b64}})
-        if parts: contents.append({"role": role, "parts": parts})
-    try:
-        r = requests.post(f"https://googleapis.com{api_key}", json={"system_instruction": {"parts": [{"text": system_prompt}]}, "contents": contents}, timeout=30)
-        res = r.json()
-        if "candidates" in res: return jsonify({"reply": res["candidates"][0]["content"]["parts"][0]["text"]})
-        return jsonify({"error": res.get("error", {}).get("message", "API error")}), 400
-    except Exception as e: return jsonify({"error": str(e)}), 500
+@app.route("/chat", methods=["POST"])
+def chat():
+    data = request.json or {}
+    user_history = data.get("history")
+    persona_key = data.get("persona", "general")
+    system_prompt = PERSONAS.get(persona_key, PERSONAS["general"])
 
-@app.route("/transcribe", methods=["POST"])
-def transcribe():
-    if not api_key: return jsonify({"error": "GEMINI_API_KEY missing"}), 500
-    data = request.get_json() or {}
-    audio_b64 = data.get("audio", "")
-    mime = data.get("mime", "audio/webm")
-    if "," in audio_b64: audio_b64 = audio_b64.split(",", 1)[1]
-    if not audio_b64: return jsonify({"error": "No audio"}), 400
-    payload = {"contents": [{"role": "user", "parts": [{"text": "Transcribe this audio accurately into text. Return ONLY the spoken words."}, {"inline_data": {"mime_type": mime, "data": audio_b64}}]}]}
-    try:
-        r = requests.post(f"https://googleapis.com{api_key}", json=payload, timeout=30)
-        res = r.json()
-        if "candidates" in res: return jsonify({"text": res["candidates"][0]["content"]["parts"][0]["text"].strip()})
-        return jsonify({"error": res.get("error", {}).get("message", "Transcription error")}), 400
-    except Exception as e: return jsonify({"error": str(e)}), 500
+    if not user_history:
+        single_msg = data.get("message", "")
+        if not single_msg:
+            return jsonify({"reply": "Error: Please refresh the page and try again."})
+        user_history = [{"role": "user", "parts": [{"text": single_msg}]}]
 
-@app.route("/tts", methods=["POST"])
-def tts():
-    data = request.get_json() or {}
-    text = (data.get("text") or "")[:1500]
-    if not text: return jsonify({"error": "No text"}), 400
-    buf = io.BytesIO()
-    gTTS(text=text, lang="en").write_to_fp(buf)
-    buf.seek(0)
-    return send_file(buf, mimetype="audio/mpeg")
+    response = requests.post(
+        GEMINI_URL,
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        json={
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": user_history
+        }
+    )
 
-@app.route("/feedback", methods=["POST"])
-def feedback():
-    if not WEB3FORMS_KEY: return jsonify({"ok": False}), 500
-    data = request.get_json() or {}
-    r = requests.post("https://web3forms.com", json={"access_key": WEB3FORMS_KEY, "subject": "DL. X App Feedback", "message": data.get("message", "")}, timeout=15)
-    return jsonify({"ok": r.status_code == 200})
+    if response.status_code == 200:
+        reply = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+        return jsonify({"reply": reply})
+    else:
+        return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
+
+def make_png(size):
+    rows = []
+    for y in range(size):
+        ny = y / size
+        row = bytearray([0])
+        for x in range(size):
+            nx = x / size
+            black = False
+            if 0.25 <= ny <= 0.75 and 0.27 <= nx <= 0.35:
+                black = True
+            if 0.25 <= ny <= 0.33 and 0.27 <= nx <= 0.48:
+                black = True
+            if 0.67 <= ny <= 0.75 and 0.27 <= nx <= 0.48:
+                black = True
+            dx = (nx - 0.47) / 0.21
+            dy = (ny - 0.50) / 0.25
+            r2 = dx * dx + dy * dy
+            if nx >= 0.47 and 0.38 <= r2 <= 1.0:
+                black = True
+            if 0.35 <= ny <= 0.65 and 0.39 <= nx <= 0.46:
+                black = True
+            if 0.67 <= ny <= 0.75 and 0.52 <= nx <= 0.74:
+                black = True
+            if 0.25 <= ny <= 0.33 and 0.56 <= nx <= 0.62 and (nx + ny) <= 0.90:
+                black = True
+            row.extend(b"\x00\x00\x00" if black else b"\xff\xff\xff")
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+    def chunk(tag, data):
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+@app.route("/icon-192.png")
+def icon192():
+    return make_png(192), 200, {"Content-Type": "image/png"}
+
+@app.route("/icon-512.png")
+def icon512():
+    return make_png(512), 200, {"Content-Type": "image/png"}
 
 @app.route("/manifest.json")
 def manifest():
-    return jsonify({"name": "DL. X", "short_name": "DL. X", "start_url": "/", "display": "standalone", "background_color": "#131314", "theme_color": "#131314", "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]})
+    return jsonify({
+        "id": "/",
+        "name": "DL. SpaceX",
+        "short_name": "DL. X",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#ffffff",
+        "theme_color": "#121212",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+        ]
+    })
 
-@app.route("/icon-192.png")
-def icon():
-    w, h = 192, 192
-    raw = b"".join(b"\x00" + b"\x25\x63\xeb" * w for _ in range(h))
-    def chunk(tag, d): return struct.pack("!I", len(d)) + tag + d + struct.pack("!I", zlib.crc32(tag + d) & 0xffffffff)
-    return Response(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""), mimetype="image/png")
+@app.route("/sw.js")
+def sw():
+    return "self.addEventListener('fetch', () => {});", 200, {"Content-Type": "application/javascript"}
+
+@app.route("/.well-known/assetlinks.json")
+def assetlinks():
+    return jsonify([{
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "com.onrender.doings_ai.twa",
+            "sha256_cert_fingerprints": [
+                "B2:57:0F:DD:8F:CD:36:B6:97:CF:C2:05:21:33:A6:D5:45:50:30:A5:F8:36:B5:4C:E5:94:E7:E3:FE:5F:7B:44"
+            ]
+        }
+    }])
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
