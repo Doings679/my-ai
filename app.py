@@ -46,8 +46,6 @@ HTML_PAGE = """
     .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; white-space: pre-wrap; }
     .ai { background: #222222; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #2e2e2e; }
     .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
-    .msg-actions { display: flex; justify-content: flex-end; margin-top: 6px; gap: 6px; }
-    .speak-btn { background: #2e2e2e; color: #bbb; border: none; border-radius: 8px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
     /* Markdown Styling */
     .ai p { margin: 0 0 8px 0; }
     .ai p:last-child { margin-bottom: 0; }
@@ -157,7 +155,6 @@ HTML_PAGE = """
     const personaSelect = document.getElementById('persona');
     const imgInput = document.getElementById('img-input');
     const imgBtn = document.getElementById('img-btn');
-    const micBtn = document.getElementById('mic-btn');
     const imgPreviewBar = document.getElementById('img-preview-bar');
     const imgPreviewThumb = document.getElementById('img-preview-thumb');
     const removeImgBtn = document.getElementById('remove-img-btn');
@@ -234,22 +231,6 @@ HTML_PAGE = """
       });
     }
 
-    function speakText(text, btn) {
-      if (!('speechSynthesis' in window)) {
-        alert('Read aloud is not supported on this device.');
-        return;
-      }
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-        btn.textContent = 'Listen';
-        return;
-      }
-      const utter = new SpeechSynthesisUtterance(text.replace(/[#*`]/g, ''));
-      utter.onend = () => { btn.textContent = 'Listen'; };
-      btn.textContent = 'Stop';
-      window.speechSynthesis.speak(utter);
-    }
-
     function formatAIHtml(rawText) {
       if (typeof marked === 'undefined') return rawText;
       const rawHtml = marked.parse(rawText);
@@ -302,15 +283,6 @@ HTML_PAGE = """
         }
       });
       if (cls === 'ai' && fullText) {
-        const actions = document.createElement('div');
-        actions.className = 'msg-actions';
-        const listenBtn = document.createElement('button');
-        listenBtn.className = 'speak-btn';
-        listenBtn.type = 'button';
-        listenBtn.textContent = 'Listen';
-        listenBtn.onclick = () => speakText(fullText, listenBtn);
-        actions.appendChild(listenBtn);
-        div.appendChild(actions);
       }
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
@@ -335,31 +307,6 @@ HTML_PAGE = """
       return div;
     }
 
-    // Voice Input (Speech Recognition)
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec) {
-      const rec = new SpeechRec();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      micBtn.onclick = () => {
-        if (micBtn.classList.contains('recording')) {
-          rec.stop();
-          return;
-        }
-        micBtn.classList.add('recording');
-        rec.start();
-      };
-      rec.onresult = (e) => {
-        const transcript = e.results[0][0].transcript;
-        input.value = (input.value ? input.value + ' ' : '') + transcript;
-      };
-      rec.onend = () => micBtn.classList.remove('recording');
-      rec.onerror = () => micBtn.classList.remove('recording');
-    } else {
-      micBtn.onclick = () => alert('Voice input is not supported in this WebView.');
-    }
-
-    // Image compression & attachment
     imgBtn.onclick = () => imgInput.click();
     removeImgBtn.onclick = () => {
       pendingImage = null;
