@@ -127,7 +127,7 @@ HTML_PAGE = """
 
   <form id="form">
     <input type="file" id="img-input" accept="image/*" style="position:fixed;left:-9999px;opacity:0;" />
-    <button id="img-btn" class="icon-btn" type="button" title="Attach image">&#128247;</button>
+    <button id="img-btn" class="icon-btn" type="button" title="Attach image" style="font-size:22px;font-weight:500;line-height:1;">+</button>
     <button id="mic-btn" class="icon-btn" type="button" title="Voice input">&#127908;</button>
     <input id="input" type="text" placeholder="Ask DL. X anything..." autocomplete="off" />
     <button type="submit">Send</button>
