@@ -4,7 +4,6 @@ import struct
 import requests
 import io
 from flask import Flask, request, jsonify, render_template_string, send_file
-from gtts import gTTS
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -152,10 +151,6 @@ HTML_PAGE = """
   <div class="composer-wrap">
     <div class="composer-card">
       <div id="img-preview-bar"><img id="img-preview-thumb" src=""><span style="font-size:13px;color:#c4c7c5;flex:1;">Image attached</span><button id="remove-img-btn" type="button">×</button></div>
-      <div id="recording-bar">
-        <div class="rec-left"><span class="rec-dot"></span><div class="wave-bars"><span></span><span></span><span></span><span></span></div><span id="rec-status">Listening...</span></div>
-        <div style="display:flex;gap:6px;"><button id="rec-cancel" class="rec-cancel" type="button">Cancel</button><button id="rec-done" class="rec-done" type="button">Done</button></div>
-      </div>
       <form id="form">
         <input type="file" id="img-input" accept="image/*" style="display:none;">
         <input type="file" id="cam-input" accept="image/*" capture="environment" style="display:none;">
@@ -165,9 +160,6 @@ HTML_PAGE = """
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <div class="composer-right">
-            <button type="button" id="mic-btn" class="ghost-icon" title="Voice input">
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>
-            </button>
             <button type="button" id="cam-btn" class="ghost-icon" title="Take photo">
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><circle cx="17.5" cy="17.5" r="1.2" fill="currentColor" stroke="none"/></svg>
             </button>
@@ -244,36 +236,6 @@ function pickFile(el) {
 if (plusBtn && imgInput) { plusBtn.onclick = () => { imgInput.value = ''; imgInput.click(); }; imgInput.onchange = () => pickFile(imgInput); }
 if (camBtn && camInput) { camBtn.onclick = () => { camInput.value = ''; camInput.click(); }; camInput.onchange = () => pickFile(camInput); }
 if (removeImgBtn) removeImgBtn.onclick = () => { attachedImage = null; previewBar.style.display = 'none'; updateSendState(); };
-
-let mediaRecorder = null, audioChunks = [], recCancelled = false;
-function showRec(on) { form.style.display = on ? 'none' : 'flex'; recBar.style.display = on ? 'flex' : 'none'; }
-if (micBtn) micBtn.onclick = async () => {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('Microphone unsupported here.'); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    audioChunks = []; recCancelled = false; mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      if (recCancelled || !audioChunks.length) return;
-      const mime = mediaRecorder.mimeType || 'audio/webm', r = new FileReader();
-      r.onloadend = async () => {
-        input.placeholder = 'Transcribing...';
-        try {
-          const res = await fetch('/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: r.result, mime: mime.split(';')[0] }) });
-          const d = await res.json();
-          if (d.text) { input.value = (input.value ? input.value + ' ' : '') + d.text; updateSendState(); }
-          else if (d.error) alert(d.error);
-        } catch (e) { alert('Transcription failed.'); }
-        input.placeholder = 'Ask anything';
-      };
-      r.readAsDataURL(new Blob(audioChunks, { type: mime }));
-    };
-    mediaRecorder.start(); recStatus.textContent = 'Recording...'; showRec(true);
-  } catch (e) { showRec(false); alert('Allow Microphone in Android Settings > Apps > DL. X.'); }
-};
-if (recCancel) recCancel.onclick = () => { recCancelled = true; showRec(false); if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); };
-if (recDone) recDone.onclick = () => { showRec(false); if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); };
 
 form.onsubmit = async e => {
   e.preventDefault(); const text = input.value.trim(), img = attachedImage; if (!text && !img) return;
@@ -419,18 +381,6 @@ def assetlinks():
 def ping():
     return "ok", 200
 
-
-@app.route("/transcribe", methods=["POST"])
-def transcribe():
-    if not api_key: return jsonify({"error": "Missing API key"}), 500
-    d = request.get_json() or {}
-    b64 = d.get("audio", "").split(",")[-1]
-    mime = d.get("mime", "audio/webm")
-    if not b64: return jsonify({"error": "No audio"}), 400
-    p = {"contents": [{"role": "user", "parts": [{"text": "Transcribe accurately. Return ONLY spoken words."}, {"inline_data": {"mime_type": mime, "data": b64}}]}]}
-    r = requests.post(f"{GEMINI_URL}?key={api_key}", json=p, timeout=30).json()
-    if "candidates" in r: return jsonify({"text": r["candidates"][0]["content"]["parts"][0]["text"].strip()})
-    return jsonify({"error": r.get("error", {}).get("message", "Error")}), 400
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
