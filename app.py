@@ -196,369 +196,115 @@ HTML_PAGE = """
   </div>
 
   <script>
-    const chat = document.getElementById('chat');
-    const form = document.getElementById('form');
-    const input = document.getElementById('input');
-    const personaSelect = document.getElementById('persona');
-    const imgInput = document.getElementById('img-input');
-    const imgBtn = document.getElementById('img-btn');
-    const micBtn = document.getElementById('mic-btn');
-    const imgPreviewBar = document.getElementById('img-preview-bar');
-    const imgPreviewThumb = document.getElementById('img-preview-thumb');
-    const removeImgBtn = document.getElementById('remove-img-btn');
-    const drawer = document.getElementById('drawer');
-    const backdrop = document.getElementById('drawer-backdrop');
-    const threadList = document.getElementById('thread-list');
+const chat = document.getElementById('chat'), form = document.getElementById('form'), input = document.getElementById('input'), sendBtn = document.getElementById('send-btn');
+const personaSelect = document.getElementById('persona'), plusBtn = document.getElementById('plus-btn'), camBtn = document.getElementById('cam-btn');
+const imgInput = document.getElementById('img-input'), camInput = document.getElementById('cam-input');
+const previewBar = document.getElementById('img-preview-bar'), previewThumb = document.getElementById('img-preview-thumb'), removeImgBtn = document.getElementById('remove-img-btn');
+const micBtn = document.getElementById('mic-btn'), recBar = document.getElementById('recording-bar'), recStatus = document.getElementById('rec-status');
+const recCancel = document.getElementById('rec-cancel'), recDone = document.getElementById('rec-done');
+const drawer = document.getElementById('drawer'), backdrop = document.getElementById('drawer-backdrop'), threadList = document.getElementById('thread-list');
 
-    const THREADS_KEY = 'dlx_threads_v2';
-    let threads = JSON.parse(localStorage.getItem(THREADS_KEY) || '[]');
-    let currentId = threads.length ? threads[0].id : null;
-    let pendingImage = null;
+let attachedImage = null, threads = JSON.parse(localStorage.getItem('dlx_threads') || '[]'), currentId = localStorage.getItem('dlx_current') || null;
+function updateSendState() { if (sendBtn) sendBtn.classList.toggle('ready', !!(input.value.trim() || attachedImage)); }
+input.addEventListener('input', updateSendState);
+function saveThreads() { localStorage.setItem('dlx_threads', JSON.stringify(threads)); if (currentId) localStorage.setItem('dlx_current', currentId); }
+function getCurrentThread() { let t = threads.find(x => x.id === currentId); if (!t) { t = { id: Date.now().toString(), title: 'New Chat', messages: [] }; threads.unshift(t); currentId = t.id; saveThreads(); } return t; }
+function startNewChat() { const t = { id: Date.now().toString(), title: 'New Chat', messages: [] }; threads.unshift(t); currentId = t.id; saveThreads(); renderThreads(); renderChat(); closeDrawer(); }
+function renderThreads() {
+  threadList.innerHTML = '';
+  threads.forEach(t => {
+    const item = document.createElement('div'); item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
+    const title = document.createElement('span'); title.className = 'thread-title'; title.textContent = t.title;
+    title.onclick = () => { currentId = t.id; saveThreads(); renderThreads(); renderChat(); closeDrawer(); };
+    const del = document.createElement('button'); del.className = 'del-thread'; del.textContent = '×';
+    del.onclick = e => { e.stopPropagation(); threads = threads.filter(x => x.id !== t.id); if (currentId === t.id) currentId = threads[0] ? threads[0].id : null; saveThreads(); renderThreads(); renderChat(); };
+    item.append(title, del); threadList.appendChild(item);
+  });
+}
+function appendMessage(role, text, imgData) {
+  const div = document.createElement('div'); div.className = 'msg ' + role;
+  if (imgData) { const img = document.createElement('img'); img.src = imgData; img.className = 'chat-img'; div.appendChild(img); }
+  if (role === 'user') { if (text) { const s = document.createElement('span'); s.textContent = text; div.appendChild(s); } }
+  else {
+    const content = document.createElement('div');
+    content.innerHTML = window.marked ? marked.parse(text) : text.replace(/</g, '&lt;').replace(/\n/g, '<br>');
+    div.appendChild(content);
+  }
+  chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
+}
+function renderChat() {
+  chat.innerHTML = ''; const t = getCurrentThread();
+  if (t.messages.length === 0) { appendMessage('ai', 'Hey! I\'m **DL. X**. Ask anything, tap **+** for a photo, or tap the mic to talk.'); return; }
+  t.messages.forEach(m => appendMessage(m.role, m.text, m.image));
+}
+function pickFile(el) {
+  const f = el && el.files && el.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { attachedImage = r.result; previewThumb.src = attachedImage; previewBar.style.display = 'flex'; updateSendState(); }; r.readAsDataURL(f);
+}
+if (plusBtn && imgInput) { plusBtn.onclick = () => { imgInput.value = ''; imgInput.click(); }; imgInput.onchange = () => pickFile(imgInput); }
+if (camBtn && camInput) { camBtn.onclick = () => { camInput.value = ''; camInput.click(); }; camInput.onchange = () => pickFile(camInput); }
+if (removeImgBtn) removeImgBtn.onclick = () => { attachedImage = null; previewBar.style.display = 'none'; updateSendState(); };
 
-    function saveThreads() {
-      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
-      renderThreadList();
-    }
-
-    function getActiveThread() {
-      let t = threads.find(x => x.id === currentId);
-      if (!t) {
-        t = { id: Date.now().toString(), title: 'New Chat', history: [] };
-        threads.unshift(t);
-        currentId = t.id;
-        saveThreads();
-      }
-      return t;
-    }
-
-    function startNewChat() {
-      const t = { id: Date.now().toString(), title: 'New Chat', history: [] };
-      threads.unshift(t);
-      currentId = t.id;
-      saveThreads();
-      renderSavedChat();
-      closeDrawer();
-    }
-
-    function openDrawer() {
-      renderThreadList();
-      drawer.classList.add('open');
-      backdrop.style.display = 'block';
-    }
-    function closeDrawer() {
-      drawer.classList.remove('open');
-      backdrop.style.display = 'none';
-    }
-    document.getElementById('menu-btn').onclick = openDrawer;
-    backdrop.onclick = closeDrawer;
-    document.getElementById('new-chat-btn').onclick = startNewChat;
-    document.getElementById('new-top-btn').onclick = startNewChat;
-
-    function renderThreadList() {
-      threadList.innerHTML = '';
-      threads.forEach(t => {
-        const item = document.createElement('div');
-        item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
-        const span = document.createElement('span');
-        span.className = 'thread-title';
-        span.textContent = t.title;
-        span.onclick = () => { currentId = t.id; renderSavedChat(); renderThreadList(); closeDrawer(); };
-        const del = document.createElement('button');
-        del.className = 'del-thread';
-        del.innerHTML = '&times;';
-        del.onclick = (e) => {
-          e.stopPropagation();
-          threads = threads.filter(x => x.id !== t.id);
-          if (currentId === t.id) currentId = threads.length ? threads[0].id : null;
-          saveThreads();
-          renderSavedChat();
-        };
-        item.appendChild(span);
-        item.appendChild(del);
-        threadList.appendChild(item);
-      });
-    }
-
-    function speakText(text, btn) {
-      if (!('speechSynthesis' in window)) {
-        alert('Read aloud is not supported on this device.');
-        return;
-      }
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-        btn.textContent = 'Listen';
-        return;
-      }
-      const utter = new SpeechSynthesisUtterance(text.replace(/[#*`]/g, ''));
-      utter.onend = () => { btn.textContent = 'Listen'; };
-      btn.textContent = 'Stop';
-      window.speechSynthesis.speak(utter);
-    }
-
-    function formatAIHtml(rawText) {
-      if (typeof marked === 'undefined') return rawText;
-      const rawHtml = marked.parse(rawText);
-      const temp = document.createElement('div');
-      temp.innerHTML = rawHtml;
-      temp.querySelectorAll('pre').forEach(pre => {
-        const wrap = document.createElement('div');
-        wrap.className = 'code-wrap';
-        const bar = document.createElement('div');
-        bar.className = 'code-header';
-        bar.innerHTML = '<span>Code</span>';
-        const btn = document.createElement('button');
-        btn.className = 'copy-code-btn';
-        btn.type = 'button';
-        btn.textContent = 'Copy';
-        btn.onclick = () => {
-          navigator.clipboard.writeText(pre.innerText);
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
-        };
-        bar.appendChild(btn);
-        pre.parentNode.insertBefore(wrap, pre);
-        wrap.appendChild(bar);
-        wrap.appendChild(pre);
-      });
-      return temp.innerHTML;
-    }
-
-    function addMsg(parts, cls) {
-      const div = document.createElement('div');
-      div.className = 'msg ' + cls;
-      let fullText = '';
-      parts.forEach(p => {
-        if (p.inline_data) {
-          const img = document.createElement('img');
-          img.className = 'chat-img';
-          img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
-          div.appendChild(img);
-        } else if (p.text) {
-          fullText += p.text;
-          if (cls === 'ai' && typeof marked !== 'undefined') {
-            const content = document.createElement('div');
-            content.innerHTML = formatAIHtml(p.text);
-            div.appendChild(content);
-          } else {
-            const span = document.createElement('span');
-            span.textContent = p.text;
-            div.appendChild(span);
-          }
-        }
-      });
-      if (cls === 'ai' && fullText) {
-        const actions = document.createElement('div');
-        actions.className = 'msg-actions';
-        const listenBtn = document.createElement('button');
-        listenBtn.className = 'speak-btn';
-        listenBtn.type = 'button';
-        listenBtn.textContent = 'Listen';
-        listenBtn.onclick = () => speakText(fullText, listenBtn);
-        actions.appendChild(listenBtn);
-        div.appendChild(actions);
-      }
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
-    }
-
-    function renderSavedChat() {
-      chat.innerHTML = '';
-      const active = getActiveThread();
-      addMsg([{ text: "Hey! I'm DL. X. Pick a mode above, speak with the mic, or snap a photo!" }], 'ai');
-      active.history.forEach(item => {
-        const cls = item.role === 'user' ? 'user' : 'ai';
-        addMsg(item.parts, cls);
-      });
-    }
-
-    function showTyping() {
-      const div = document.createElement('div');
-      div.className = 'msg ai typing';
-      div.innerHTML = '<span></span><span></span><span></span>';
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
-      return div;
-    }
-
-    // Voice Input (Speech Recognition)
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec) {
-      const rec = new SpeechRec();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      micBtn.onclick = () => {
-        if (micBtn.classList.contains('recording')) {
-          rec.stop();
-          return;
-        }
-        micBtn.classList.add('recording');
-        rec.start();
+let mediaRecorder = null, audioChunks = [], recCancelled = false;
+function showRec(on) { form.style.display = on ? 'none' : 'flex'; recBar.style.display = on ? 'flex' : 'none'; }
+if (micBtn) micBtn.onclick = async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert('Microphone unsupported here.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = []; recCancelled = false; mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      if (recCancelled || !audioChunks.length) return;
+      const mime = mediaRecorder.mimeType || 'audio/webm', r = new FileReader();
+      r.onloadend = async () => {
+        input.placeholder = 'Transcribing...';
+        try {
+          const res = await fetch('/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio: r.result, mime: mime.split(';')[0] }) });
+          const d = await res.json();
+          if (d.text) { input.value = (input.value ? input.value + ' ' : '') + d.text; updateSendState(); }
+          else if (d.error) alert(d.error);
+        } catch (e) { alert('Transcription failed.'); }
+        input.placeholder = 'Ask anything';
       };
-      rec.onresult = (e) => {
-        const transcript = e.results[0][0].transcript;
-        input.value = (input.value ? input.value + ' ' : '') + transcript;
-      };
-      rec.onend = () => micBtn.classList.remove('recording');
-      rec.onerror = () => micBtn.classList.remove('recording');
-    } else {
-      micBtn.onclick = () => alert('Voice input is not supported in this WebView.');
-    }
-
-    // Image compression & attachment
-    imgBtn.onclick = () => imgInput.click();
-    removeImgBtn.onclick = () => {
-      pendingImage = null;
-      imgInput.value = '';
-      imgPreviewBar.style.display = 'none';
+      r.readAsDataURL(new Blob(audioChunks, { type: mime }));
     };
+    mediaRecorder.start(); recStatus.textContent = 'Recording...'; showRec(true);
+  } catch (e) { showRec(false); alert('Allow Microphone in Android Settings > Apps > DL. X.'); }
+};
+if (recCancel) recCancel.onclick = () => { recCancelled = true; showRec(false); if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); };
+if (recDone) recDone.onclick = () => { showRec(false); if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); };
 
-    imgInput.onchange = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 1024;
-          let w = img.width, h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
-            else { w = Math.round(w * maxDim / h); h = maxDim; }
-          }
-          canvas.width = w;
-          canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-          pendingImage = {
-            mimeType: 'image/jpeg',
-            data: dataUrl.split(',')[1],
-            dataUrl: dataUrl
-          };
-          imgPreviewThumb.src = dataUrl;
-          imgPreviewBar.style.display = 'flex';
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    };
+form.onsubmit = async e => {
+  e.preventDefault(); const text = input.value.trim(), img = attachedImage; if (!text && !img) return;
+  const t = getCurrentThread(); if (t.messages.length === 0 && text) { t.title = text.slice(0, 32); renderThreads(); }
+  t.messages.push({ role: 'user', text, image: img }); saveThreads(); appendMessage('user', text, img);
+  input.value = ''; attachedImage = null; previewBar.style.display = 'none'; updateSendState();
+  const typing = document.createElement('div'); typing.className = 'msg ai typing'; typing.innerHTML = '<span></span><span></span><span></span>';
+  chat.appendChild(typing); chat.scrollTop = chat.scrollHeight;
+  try {
+    const res = await fetch('/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history: t.messages.slice(-10), persona: personaSelect.value }) });
+    const d = await res.json(); typing.remove();
+    const reply = d.reply || d.error || 'No response.';
+    t.messages.push({ role: 'ai', text: reply }); saveThreads(); appendMessage('ai', reply);
+  } catch (err) { typing.remove(); appendMessage('ai', 'Connection error.'); }
+};
+function openDrawer() { drawer.classList.add('open'); backdrop.style.display = 'block'; }
+function closeDrawer() { drawer.classList.remove('open'); backdrop.style.display = 'none'; }
+document.getElementById('menu-btn').onclick = openDrawer; backdrop.onclick = closeDrawer;
+document.getElementById('new-chat-btn').onclick = startNewChat; document.getElementById('new-top-btn').onclick = startNewChat;
+const fbModal = document.getElementById('fb-modal');
+document.getElementById('fb-open').onclick = () => fbModal.style.display = 'flex';
+document.getElementById('fb-close').onclick = () => fbModal.style.display = 'none';
+document.getElementById('fb-send').onclick = async () => {
+  const msg = document.getElementById('fb-text').value.trim(), st = document.getElementById('fb-status'); if (!msg) return;
+  st.textContent = 'Sending...';
+  const res = await fetch('/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg }) });
+  const d = await res.json(); st.textContent = d.ok ? 'Sent!' : 'Failed.'; if (d.ok) document.getElementById('fb-text').value = '';
+};
+renderThreads(); renderChat();
 
-    renderSavedChat();
-
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const text = input.value.trim();
-      if (!text && !pendingImage) return;
-
-      const active = getActiveThread();
-      const userParts = [];
-      if (pendingImage) {
-        userParts.push({ inline_data: { mime_type: pendingImage.mimeType, data: pendingImage.data } });
-      }
-      if (text) {
-        userParts.push({ text: text });
-      } else {
-        userParts.push({ text: "Describe or analyze this image." });
-      }
-
-      if (active.history.length === 0) {
-        active.title = (text || "Image query").slice(0, 32);
-      }
-
-      addMsg(userParts, 'user');
-      input.value = '';
-      pendingImage = null;
-      imgInput.value = '';
-      imgPreviewBar.style.display = 'none';
-
-      active.history.push({ role: 'user', parts: userParts });
-      saveThreads();
-
-      const typingBubble = showTyping();
-      try {
-        const res = await fetch('/chat', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ history: active.history, persona: personaSelect.value })
-        });
-        const data = await res.json();
-        typingBubble.remove();
-        const aiParts = [{ text: data.reply }];
-        addMsg(aiParts, 'ai');
-        if (!data.reply.startsWith('Error ')) {
-          active.history.push({ role: 'model', parts: aiParts });
-          saveThreads();
-        }
-      } catch (err) {
-        typingBubble.remove();
-        addMsg([{ text: 'Error connecting to AI.' }], 'ai');
-      }
-    };
-
-    // Feedback Modal Logic
-    const fbModal = document.getElementById('fb-modal');
-    const fbForm = document.getElementById('fb-form');
-    const fbSubmit = document.getElementById('fb-submit');
-    document.getElementById('fb-open').onclick = () => { fbModal.style.display = 'flex'; };
-    document.getElementById('fb-close').onclick = () => { fbModal.style.display = 'none'; };
-
-    fbForm.onsubmit = async (e) => {
-      e.preventDefault();
-      fbSubmit.textContent = 'Sending...';
-      fbSubmit.disabled = true;
-      try {
-        const w3Url = 'https://' + 'web3forms.com' + '/submit';
-        const res = await fetch(w3Url, {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-          body: JSON.stringify({
-            access_key: '79fb01d0-253a-495b-aaa5-d7114c1d7430',
-            subject: 'New Feedback from DL. X App',
-            from_name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
-            message: document.getElementById('fb-text').value.trim()
-          })
-        });
-        const data = await res.json();
-        if (data.success) {
-          alert('Feedback sent to Admin! Thank you.');
-          fbForm.reset();
-          fbModal.style.display = 'none';
-        } else {
-          alert('Error: ' + (data.message || 'Could not send feedback.'));
-        }
-      } catch (err) {
-        alert('Failed to send feedback.');
-      }
-      fbSubmit.textContent = 'Send to Gmail';
-      fbSubmit.disabled = false;
-    };
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js");
-    }
-  
-    const plusBtn = document.getElementById('plus-btn');
-    const camBtn = document.getElementById('cam-btn');
-    const camInput = document.getElementById('cam-input');
-    const sendBtn = document.getElementById('send-btn');
-    if (plusBtn && imgInput) plusBtn.onclick = () => imgInput.click();
-    if (camBtn && camInput) {
-      camBtn.onclick = () => camInput.click();
-      camInput.onchange = () => {
-        const f = camInput.files[0]; if (!f) return;
-        const r = new FileReader();
-        r.onload = () => { attachedImage = r.result; previewThumb.src = attachedImage; previewBar.style.display = 'flex'; sendBtn.classList.add('ready'); };
-        r.readAsDataURL(f);
-      };
-    }
-    if (input && sendBtn) {
-      input.addEventListener('input', () => {
-        if (input.value.trim() || attachedImage) sendBtn.classList.add('ready');
-        else sendBtn.classList.remove('ready');
-      });
-    }
-
-  </script>
+</script>
 </body>
 </html>
 """
@@ -672,6 +418,19 @@ def assetlinks():
 @app.route("/ping")
 def ping():
     return "ok", 200
+
+
+@app.route("/transcribe", methods=["POST"])
+def transcribe():
+    if not api_key: return jsonify({"error": "Missing API key"}), 500
+    d = request.get_json() or {}
+    b64 = d.get("audio", "").split(",")[-1]
+    mime = d.get("mime", "audio/webm")
+    if not b64: return jsonify({"error": "No audio"}), 400
+    p = {"contents": [{"role": "user", "parts": [{"text": "Transcribe accurately. Return ONLY spoken words."}, {"inline_data": {"mime_type": mime, "data": b64}}]}]}
+    r = requests.post(f"{GEMINI_URL}?key={api_key}", json=p, timeout=30).json()
+    if "candidates" in r: return jsonify({"text": r["candidates"][0]["content"]["parts"][0]["text"].strip()})
+    return jsonify({"error": r.get("error", {}).get("message", "Error")}), 400
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
