@@ -470,31 +470,42 @@ def chat():
     edit_words = ("edit", "change", "remove", "add ", "replace", "turn this", "make it", "color", "background", "put ", "wear", "style")
     is_image_req = any(w in last_text for w in gen_words) or (has_img and any(w in last_text for w in edit_words))
 
-    if is_image_req:
-        img_url = "https://" + host + "/v1beta/models/gemini-3.1-flash-lite-image:generateContent"
-        response = requests.post(
-            img_url,
-            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-            json={
-                "contents": [user_history[-1]],
-                "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
-            }
+    if is_image_req and not has_img:
+        import base64, urllib.parse
+        clean_prompt = urllib.parse.quote(last_text)
+        p_url = "https://" + "image.pollinations.ai/prompt/" + clean_prompt + "?nologo=true"
+        p_res = requests.get(p_url, timeout=60)
+        if p_res.status_code == 200:
+            b64_img = base64.b64encode(p_res.content).decode("utf-8")
+            mime = p_res.headers.get("Content-Type", "image/jpeg")
+            return jsonify({
+                "reply": "Here is your generated image:",
+                "parts": [{"text": "Here is your generated image:"}, {"inline_data": {"mime_type": mime, "data": b64_img}}]
+            })
+        return jsonify({"reply": f"Image generator error {p_res.status_code}"})
+
+    if is_image_req and has_img:
+        import base64
+        hf_token = os.getenv("HF_TOKEN")
+        if not hf_token:
+            return jsonify({"reply": "Error: HF_TOKEN is not set in Render Environment Variables yet."})
+        img_part = next(p for p in last_parts if "inline_data" in p or "inlineData" in p)
+        raw_b64 = img_part.get("inline_data", img_part.get("inlineData", {})).get("data", "")
+        hf_url = "https://" + "router.huggingface.co/hf-inference/models/Qwen/Qwen-Image-Edit"
+        hf_res = requests.post(
+            hf_url,
+            headers={"Authorization": f"Bearer {hf_token}", "Content-Type": "application/json"},
+            json={"inputs": raw_b64, "parameters": {"prompt": last_text}},
+            timeout=90
         )
-        if response.status_code == 200:
-            raw_parts = response.json()["candidates"][0]["content"].get("parts", [])
-            out_parts = []
-            reply_text = ""
-            for p in raw_parts:
-                if "text" in p:
-                    reply_text += p["text"]
-                    out_parts.append({"text": p["text"]})
-                elif "inlineData" in p:
-                    out_parts.append({"inline_data": {"mime_type": p["inlineData"]["mimeType"], "data": p["inlineData"]["data"]}})
-                elif "inline_data" in p:
-                    out_parts.append(p)
-            return jsonify({"reply": reply_text or "Here is your image:", "parts": out_parts})
-        else:
-            return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
+        if hf_res.status_code == 200:
+            b64_out = base64.b64encode(hf_res.content).decode("utf-8")
+            mime = hf_res.headers.get("Content-Type", "image/png")
+            return jsonify({
+                "reply": "Here is your edited image:",
+                "parts": [{"text": "Here is your edited image:"}, {"inline_data": {"mime_type": mime, "data": b64_out}}]
+            })
+        return jsonify({"reply": f"Image edit error {hf_res.status_code}: {hf_res.text}"})
 
     response = requests.post(
         GEMINI_URL,
