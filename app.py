@@ -463,6 +463,39 @@ def chat():
             return jsonify({"reply": "Error: Please refresh the page and try again."})
         user_history = [{"role": "user", "parts": [{"text": single_msg}]}]
 
+    last_parts = user_history[-1].get("parts", [])
+    last_text = " ".join(p.get("text", "") for p in last_parts).lower()
+    has_img = any("inline_data" in p or "inlineData" in p for p in last_parts)
+    gen_words = ("generate image", "generate an image", "generate a picture", "create image", "create an image", "draw ", "paint ", "make an image", "make a picture", "generate photo", "create a photo", "sketch ", "design a logo", "logo of")
+    edit_words = ("edit", "change", "remove", "add ", "replace", "turn this", "make it", "color", "background", "put ", "wear", "style")
+    is_image_req = any(w in last_text for w in gen_words) or (has_img and any(w in last_text for w in edit_words))
+
+    if is_image_req:
+        img_url = "https://" + host + "/v1beta/models/gemini-3.1-flash-lite-image:generateContent"
+        response = requests.post(
+            img_url,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            json={
+                "contents": [user_history[-1]],
+                "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
+            }
+        )
+        if response.status_code == 200:
+            raw_parts = response.json()["candidates"][0]["content"].get("parts", [])
+            out_parts = []
+            reply_text = ""
+            for p in raw_parts:
+                if "text" in p:
+                    reply_text += p["text"]
+                    out_parts.append({"text": p["text"]})
+                elif "inlineData" in p:
+                    out_parts.append({"inline_data": {"mime_type": p["inlineData"]["mimeType"], "data": p["inlineData"]["data"]}})
+                elif "inline_data" in p:
+                    out_parts.append(p)
+            return jsonify({"reply": reply_text or "Here is your image:", "parts": out_parts})
+        else:
+            return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
+
     response = requests.post(
         GEMINI_URL,
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},

@@ -275,8 +275,27 @@
         if (p.inline_data) {
           const img = document.createElement('img');
           img.className = 'chat-img';
+          img.style.maxHeight = cls === 'ai' ? '360px' : '220px';
           img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
           div.appendChild(img);
+          if (cls === 'ai') {
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'top-btn';
+            saveBtn.style.marginBottom = '8px';
+            saveBtn.textContent = '⬇ Save Image';
+            saveBtn.onclick = () => {
+              if (window.AndroidBridge && window.AndroidBridge.saveImage) {
+                window.AndroidBridge.saveImage(p.inline_data.data, p.inline_data.mime_type);
+              } else {
+                const a = document.createElement('a');
+                a.href = img.src;
+                a.download = 'dlx-image.png';
+                a.click();
+              }
+            };
+            div.appendChild(saveBtn);
+          }
         } else if (p.text) {
           fullText += p.text;
           if (cls === 'ai' && typeof marked !== 'undefined') {
@@ -407,10 +426,11 @@
         });
         const data = await res.json();
         typingBubble.remove();
-        const aiParts = [{ text: data.reply }];
+        const aiParts = data.parts && data.parts.length ? data.parts : [{ text: data.reply }];
         addMsg(aiParts, 'ai');
         if (!data.reply.startsWith('Error ')) {
-          active.history.push({ role: 'model', parts: aiParts });
+          const textOnly = aiParts.filter(p => p.text);
+          active.history.push({ role: 'model', parts: textOnly.length ? textOnly : [{ text: data.reply }] });
           saveThreads();
         }
       } catch (err) {
