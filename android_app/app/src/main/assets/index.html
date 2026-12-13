@@ -35,7 +35,12 @@
     .ai code { background: #262626; border: 1px solid #363636; padding: 2px 6px; border-radius: 6px; font-family: monospace; font-size: 13.5px; color: #f3f4f6; }
     .code-wrap { position: relative; margin: 8px 0; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
     .code-header { display: flex; justify-content: space-between; align-items: center; background: #1c1c1c; padding: 5px 10px; font-size: 12px; color: #aaa; }
-    .copy-code-btn { background: #2e2e2e; color: #fff; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
+        .copy-code-btn { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: #aaa; border: none; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; transition: color 0.15s; }
+    .copy-code-btn:active { color: #fff; }
+    .msg-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+    .msg-copy-btn { display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #888; border: none; border-radius: 8px; padding: 6px; cursor: pointer; }
+    .msg-copy-btn:active { background: #222; color: #fff; }
+    .copy-icon-svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .code-wrap pre { margin: 0; padding: 10px; overflow-x: auto; font-size: 13px; }
     .code-wrap pre code { background: none; padding: 0; color: #e5e7eb; }
     /* Typing Indicator */
@@ -212,32 +217,54 @@
       });
     }
 
-    function formatAIHtml(rawText) {
-      if (typeof marked === 'undefined') return rawText;
-      const rawHtml = marked.parse(rawText);
-      const temp = document.createElement('div');
-      temp.innerHTML = rawHtml;
-      temp.querySelectorAll('pre').forEach(pre => {
+    const COPY_SVG = '<svg class="copy-icon-svg" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+    const TICK_SVG = '<svg class="copy-icon-svg" style="color:#4ade80;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+    }
+
+    function renderFormattedAI(container, rawText) {
+      container.innerHTML = marked.parse(rawText);
+      container.querySelectorAll('pre').forEach(pre => {
+        const codeEl = pre.querySelector('code');
+        const langClass = codeEl ? Array.from(codeEl.classList).find(c => c.startsWith('language-')) : null;
+        const langName = langClass ? langClass.replace('language-', '') : 'code';
+
         const wrap = document.createElement('div');
         wrap.className = 'code-wrap';
         const bar = document.createElement('div');
         bar.className = 'code-header';
-        bar.innerHTML = '<span>Code</span>';
+        const label = document.createElement('span');
+        label.textContent = langName;
+
         const btn = document.createElement('button');
         btn.className = 'copy-code-btn';
         btn.type = 'button';
-        btn.textContent = 'Copy';
+        btn.innerHTML = COPY_SVG + '<span>Copy</span>';
         btn.onclick = () => {
-          navigator.clipboard.writeText(pre.innerText);
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+          copyTextToClipboard(codeEl ? codeEl.innerText : pre.innerText);
+          btn.innerHTML = TICK_SVG + '<span style="color:#4ade80;">Copied</span>';
+          setTimeout(() => { btn.innerHTML = COPY_SVG + '<span>Copy</span>'; }, 1500);
         };
+
+        bar.appendChild(label);
         bar.appendChild(btn);
         pre.parentNode.insertBefore(wrap, pre);
         wrap.appendChild(bar);
         wrap.appendChild(pre);
       });
-      return temp.innerHTML;
     }
 
     function addMsg(parts, cls) {
@@ -254,7 +281,7 @@
           fullText += p.text;
           if (cls === 'ai' && typeof marked !== 'undefined') {
             const content = document.createElement('div');
-            content.innerHTML = formatAIHtml(p.text);
+            renderFormattedAI(content, p.text);
             div.appendChild(content);
           } else {
             const span = document.createElement('span');
@@ -264,6 +291,20 @@
         }
       });
       if (cls === 'ai' && fullText) {
+        const actions = document.createElement('div');
+        actions.className = 'msg-actions';
+        const msgCopyBtn = document.createElement('button');
+        msgCopyBtn.className = 'msg-copy-btn';
+        msgCopyBtn.type = 'button';
+        msgCopyBtn.title = 'Copy response';
+        msgCopyBtn.innerHTML = COPY_SVG;
+        msgCopyBtn.onclick = () => {
+          copyTextToClipboard(fullText);
+          msgCopyBtn.innerHTML = TICK_SVG;
+          setTimeout(() => { msgCopyBtn.innerHTML = COPY_SVG; }, 1500);
+        };
+        actions.appendChild(msgCopyBtn);
+        div.appendChild(actions);
       }
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
