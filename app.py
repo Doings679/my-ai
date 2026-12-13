@@ -3,6 +3,7 @@ import zlib
 import struct
 import requests
 from flask import Flask, request, jsonify, render_template_string
+from flask_cors import CORS
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,6 +11,7 @@ api_key = os.getenv("GEMINI_API_KEY")
 WEB3FORMS_KEY = os.getenv("WEB3FORMS_KEY") or "79fb01d0-253a-495b-aaa5-d7114c1d7430"
 
 app = Flask(__name__)
+CORS(app)
 
 PERSONAS = {
     "general": "You are DL. X, a witty, smart, and helpful personal AI assistant. Use clear formatting, bullet points, and code blocks when helpful.",
@@ -19,7 +21,7 @@ PERSONAS = {
 }
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
-path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+path = "/v1beta/models/gemini-2.5-flash:generateContent"
 GEMINI_URL = "https://" + host + path
 
 HTML_PAGE = """
@@ -44,7 +46,7 @@ HTML_PAGE = """
     #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
     .msg { padding: 11px 14px; border-radius: 16px; max-width: 85%; line-height: 1.5; font-size: 15px; word-wrap: break-word; }
     .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; white-space: pre-wrap; }
-    .ai { background: #222222; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #2e2e2e; }
+    .ai { background: transparent; align-self: stretch; max-width: 100%; width: 100%; padding: 6px 2px; border: none; border-radius: 0; }
     .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
     /* Markdown Styling */
     .ai p { margin: 0 0 8px 0; }

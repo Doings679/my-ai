@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
+        settings.setAllowUniversalAccessFromFileURLs(true);
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -42,8 +43,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        String url = "https://" + "doings-ai" + ".onrender.com";
-        webView.loadUrl(url);
+        webView.loadUrl("file:///android_asset/index.html");
     }
 
     @Override
