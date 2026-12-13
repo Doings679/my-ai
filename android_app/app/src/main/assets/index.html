@@ -7,7 +7,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <title>DL. X</title>
-  <script defer src="https://jsdelivr.net"></script>
+  <script src="marked.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #121212; color: #fff; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
@@ -23,10 +23,16 @@
     .ai { background: transparent; align-self: stretch; max-width: 100%; width: 100%; padding: 6px 2px; border: none; border-radius: 0; }
     .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
     /* Markdown Styling */
-    .ai p { margin: 0 0 8px 0; }
+    .ai { line-height: 1.68; font-size: 15.5px; color: #e5e7eb; }
+    .ai h1, .ai h2, .ai h3 { color: #ffffff; font-weight: 700; margin: 20px 0 10px 0; line-height: 1.35; }
+    .ai h3 { font-size: 18px; }
+    .ai p { margin: 0 0 14px 0; }
     .ai p:last-child { margin-bottom: 0; }
-    .ai ul, .ai ol { margin: 4px 0 8px 0; padding-left: 20px; }
-    .ai code { background: #141414; padding: 2px 5px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #93c5fd; }
+    .ai strong { color: #ffffff; font-weight: 700; }
+    .ai ul, .ai ol { margin: 8px 0 16px 0; padding-left: 22px; }
+    .ai li { margin-bottom: 10px; line-height: 1.65; }
+    .ai li:last-child { margin-bottom: 0; }
+    .ai code { background: #262626; border: 1px solid #363636; padding: 2px 6px; border-radius: 6px; font-family: monospace; font-size: 13.5px; color: #f3f4f6; }
     .code-wrap { position: relative; margin: 8px 0; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
     .code-header { display: flex; justify-content: space-between; align-items: center; background: #1c1c1c; padding: 5px 10px; font-size: 12px; color: #aaa; }
     .copy-code-btn { background: #2e2e2e; color: #fff; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
