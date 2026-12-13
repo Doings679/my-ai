@@ -353,7 +353,7 @@
 
       const typingBubble = showTyping();
       try {
-        const res = await fetch('https://' + 'doings-ai' + 'about:sanitized', {
+        const res = await fetch('https://' + 'doings-ai' + '.onrender' + '.com/chat', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({ history: active.history, persona: personaSelect.value })
