@@ -34,7 +34,8 @@ HTML_PAGE = """
   <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/png">
-  <title>DL. X</title>
+  <title>DL. SpaceX — Free AI Assistant, Tutor, Coder & Image Generator</title>
+  <meta name="description" content="DL. SpaceX is a fast AI chat assistant, study tutor, pro coder, and AI image generator. Use online or download the DL. SpaceX Android app.">
   <script src="https://jsdelivr.net"></script>
   <style>
     * { box-sizing: border-box; }
