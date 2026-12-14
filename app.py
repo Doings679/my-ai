@@ -447,6 +447,10 @@ HTML_PAGE = """
 </html>
 """
 
+@app.route("/robots.txt")
+def robots():
+    return "User-agent: *\nAllow: /\n", 200, {"Content-Type": "text/plain"}
+
 @app.route("/")
 def home():
     return render_template_string(HTML_PAGE)
