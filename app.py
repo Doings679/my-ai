@@ -30,6 +30,7 @@ HTML_PAGE = """
 <!DOCTYPE html>
 <html>
 <head>
+  <meta name="google-site-verification" content="epQuq1dGhOba4DP60qQ-gjlKif25DtcF3pTAC1jF9ZY" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
