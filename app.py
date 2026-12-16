@@ -375,6 +375,7 @@ HTML_PAGE = """
       }
 
       addMsg(userParts, 'user');
+      const userBubble = chat.lastElementChild;
       input.value = '';
       pendingImage = null;
       imgInput.value = '';
@@ -383,25 +384,52 @@ HTML_PAGE = """
       active.history.push({ role: 'user', parts: userParts });
       saveThreads();
 
-      const typingBubble = showTyping();
-      try {
-        const res = await fetch('/chat', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ history: active.history, persona: personaSelect.value })
-        });
-        const data = await res.json();
-        typingBubble.remove();
-        const aiParts = [{ text: data.reply }];
-        addMsg(aiParts, 'ai');
-        if (!data.reply.startsWith('Error ')) {
-          active.history.push({ role: 'model', parts: aiParts });
-          saveThreads();
+      async function sendToAI() {
+        const typingBubble = showTyping();
+        try {
+          const res = await fetch('/chat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+          });
+          const data = await res.json();
+          typingBubble.remove();
+          const aiParts = [{ text: data.reply }];
+          addMsg(aiParts, 'ai');
+          const aiBubble = chat.lastElementChild;
+          if (!res.ok || data.reply.startsWith('Error ')) {
+            showRetry(aiBubble);
+          } else {
+            active.history.push({ role: 'model', parts: aiParts });
+            saveThreads();
+          }
+        } catch (err) {
+          typingBubble.remove();
+          addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+          const aiBubble = chat.lastElementChild;
+          showRetry(aiBubble);
         }
-      } catch (err) {
-        typingBubble.remove();
-        addMsg([{ text: 'Error connecting to AI.' }], 'ai');
       }
+
+      function showRetry(aiBubble) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'retry-btn';
+        btn.textContent = '↻ Retry';
+        btn.onclick = () => {
+          btn.remove();
+          if (aiBubble) aiBubble.remove();
+          sendToAI();
+        };
+        if (userBubble) {
+          userBubble.insertAdjacentElement('afterend', btn);
+        } else {
+          chat.appendChild(btn);
+        }
+        chat.scrollTop = chat.scrollHeight;
+      }
+
+      await sendToAI();
     };
 
     // Feedback Modal Logic
