@@ -99,6 +99,11 @@ HTML_PAGE = """
     .retry-btn:hover { background: #383838; }
     #thread-search { width: 100%; box-sizing: border-box; padding: 9px 12px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 14px; outline: none; }
     #thread-search:focus { border-color: #2563eb; }
+    .rate-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .rate-btn { background: none; border: none; color: #fff; opacity: 0.75; cursor: pointer; padding: 3px; display: inline-flex; align-items: center; border-radius: 6px; transition: opacity 0.15s, background 0.15s; }
+    .rate-btn:hover, .rate-btn.active { opacity: 1; background: rgba(255,255,255,0.12); }
+    .regen-pill { background: #2c2c2c; color: #fff; border: 1px solid #444; padding: 4px 10px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-left: 4px; }
+    .regen-pill:hover { background: #3a3a3a; }
   </style>
 </head>
 <body>
@@ -370,7 +375,72 @@ HTML_PAGE = """
           }
         }
       });
-      if (cls === 'ai' && fullText) {
+      if (cls === 'ai' && fullText && !fullText.startsWith("Hey! I'm DL. X.") && !fullText.startsWith("Error ")) {
+        const rateBar = document.createElement('div');
+        rateBar.className = 'rate-bar';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'rate-btn';
+        upBtn.title = 'Good response';
+        upBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>';
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'rate-btn';
+        downBtn.title = 'Not good';
+        downBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>';
+
+        const regenBtn = document.createElement('button');
+        regenBtn.type = 'button';
+        regenBtn.className = 'regen-pill';
+        regenBtn.textContent = '↻ Try another answer';
+        regenBtn.style.display = 'none';
+
+        upBtn.onclick = () => {
+          upBtn.classList.add('active');
+          downBtn.classList.remove('active');
+          regenBtn.style.display = 'none';
+        };
+
+        downBtn.onclick = () => {
+          downBtn.classList.add('active');
+          upBtn.classList.remove('active');
+          regenBtn.style.display = 'inline-block';
+        };
+
+        regenBtn.onclick = async () => {
+          const active = getActiveThread();
+          if (active.history.length && active.history[active.history.length - 1].role === 'model') {
+            active.history.pop();
+            saveThreads();
+          }
+          div.remove();
+          const typingBubble = showTyping();
+          try {
+            const res = await fetch('/chat', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+            });
+            const data = await res.json();
+            typingBubble.remove();
+            const aiParts = [{ text: data.reply }];
+            addMsg(aiParts, 'ai');
+            if (res.ok && !data.reply.startsWith('Error ')) {
+              active.history.push({ role: 'model', parts: aiParts });
+              saveThreads();
+            }
+          } catch (err) {
+            typingBubble.remove();
+            addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+          }
+        };
+
+        rateBar.appendChild(upBtn);
+        rateBar.appendChild(downBtn);
+        rateBar.appendChild(regenBtn);
+        div.appendChild(rateBar);
       }
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
