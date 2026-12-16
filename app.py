@@ -194,7 +194,41 @@ HTML_PAGE = """
             if (!threads.some(x => x.id === currentId)) {
               currentId = threads[0].id;
             }
-            renderSavedChat();
+            checkAutoArchive();
+            const LAST_ACTIVE_KEY = 'dlx_last_active';
+    const IDLE_LIMIT_MS = 3 * 60 * 1000;
+
+    function markActive() {
+      localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
+    }
+
+    function checkAutoArchive() {
+      const last = parseInt(localStorage.getItem(LAST_ACTIVE_KEY) || '0', 10);
+      if (last && (Date.now() - last > IDLE_LIMIT_MS)) {
+        const active = threads.find(x => x.id === currentId);
+        if (active && active.history && active.history.length > 0) {
+          const fresh = { id: Date.now().toString(), title: 'New Chat', history: [] };
+          threads.unshift(fresh);
+          currentId = fresh.id;
+          saveThreads();
+        }
+      }
+      markActive();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        markActive();
+      } else if (document.visibilityState === 'visible') {
+        checkAutoArchive();
+        renderSavedChat();
+        renderThreadList();
+      }
+    });
+    window.addEventListener('pagehide', markActive);
+
+    checkAutoArchive();
+    renderSavedChat();
     loadThreadsFromDB();
             renderThreadList();
           }
