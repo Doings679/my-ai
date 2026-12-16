@@ -97,6 +97,8 @@ HTML_PAGE = """
     .close-btn { background: none; border: none; color: #aaa; font-size: 22px; cursor: pointer; }
     .retry-btn { align-self: flex-end; background: #2c2c2c; color: #f87171; border: 1px solid #444; padding: 5px 12px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-top: -4px; }
     .retry-btn:hover { background: #383838; }
+    #thread-search { width: 100%; box-sizing: border-box; padding: 9px 12px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 14px; outline: none; }
+    #thread-search:focus { border-color: #2563eb; }
   </style>
 </head>
 <body>
@@ -121,7 +123,8 @@ HTML_PAGE = """
   <div id="drawer-backdrop"></div>
   <aside id="drawer">
     <button id="new-chat-btn" type="button">+ Start New Chat</button>
-    <div id="thread-list"></div>
+    <input id="thread-search" type="search" placeholder="Search saved chats..." autocomplete="off" />
+      <div id="thread-list"></div>
   </aside>
 
   <div id="chat"></div>
@@ -281,9 +284,19 @@ HTML_PAGE = """
     document.getElementById('new-chat-btn').onclick = startNewChat;
     document.getElementById('new-top-btn').onclick = startNewChat;
 
+    const threadSearch = document.getElementById('thread-search');
+    if (threadSearch) {
+      threadSearch.oninput = () => renderThreadList();
+    }
+
     function renderThreadList() {
+      const q = (threadSearch ? threadSearch.value : '').trim().toLowerCase();
       threadList.innerHTML = '';
-      threads.forEach(t => {
+      threads.filter(t => {
+        if (!q) return true;
+        if ((t.title || '').toLowerCase().includes(q)) return true;
+        return (t.history || []).some(m => (m.parts || []).some(p => (p.text || '').toLowerCase().includes(q)));
+      }).forEach(t => {
         const item = document.createElement('div');
         item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
         const span = document.createElement('span');
