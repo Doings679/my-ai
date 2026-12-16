@@ -95,6 +95,8 @@ HTML_PAGE = """
     .modal-box { background: #1e1e1e; padding: 20px; border-radius: 18px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
     .modal-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
     .close-btn { background: none; border: none; color: #aaa; font-size: 22px; cursor: pointer; }
+    .retry-btn { align-self: flex-end; background: #2c2c2c; color: #f87171; border: 1px solid #444; padding: 5px 12px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-top: -4px; }
+    .retry-btn:hover { background: #383838; }
   </style>
 </head>
 <body>
