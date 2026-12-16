@@ -174,8 +174,42 @@ HTML_PAGE = """
     let currentId = threads.length ? threads[0].id : null;
     let pendingImage = null;
 
+    function openThreadsDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('dlx_db', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('store');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadThreadsFromDB() {
+      try {
+        const db = await openThreadsDB();
+        const tx = db.transaction('store', 'readonly');
+        const req = tx.objectStore('store').get(THREADS_KEY);
+        req.onsuccess = () => {
+          if (req.result && req.result.length) {
+            threads = req.result;
+            if (!threads.some(x => x.id === currentId)) {
+              currentId = threads[0].id;
+            }
+            renderSavedChat();
+    loadThreadsFromDB();
+            renderThreadList();
+          }
+        };
+      } catch (e) {}
+    }
+
     function saveThreads() {
-      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      try {
+        localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      } catch (e) {}
+      openThreadsDB().then(db => {
+        const tx = db.transaction('store', 'readwrite');
+        tx.objectStore('store').put(threads, THREADS_KEY);
+      }).catch(() => {});
       renderThreadList();
     }
 
