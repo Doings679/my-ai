@@ -635,7 +635,9 @@ def robots():
 
 @app.route("/")
 def home():
-    return render_template_string(HTML_PAGE)
+    resp = app.make_response(render_template_string(HTML_PAGE))
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 @app.route("/chat", methods=["POST"])
 def chat():
