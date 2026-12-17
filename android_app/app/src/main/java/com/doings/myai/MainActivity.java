@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        webView.loadUrl("https://");
+        webView.loadUrl("https://dl-ai-6chm.onrender.com");
     }
 
     @Override
