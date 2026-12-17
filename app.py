@@ -23,7 +23,7 @@ PERSONAS = {
 }
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
-path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+path = "/v1beta/models/gemini-2.5-flash-lite:generateContent"
 GEMINI_URL = "https://" + host + path
 
 HTML_PAGE = """
