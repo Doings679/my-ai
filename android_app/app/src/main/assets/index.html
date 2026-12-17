@@ -389,12 +389,16 @@
           div.remove();
           const typingBubble = showTyping();
           try {
-            const res = await fetch('https://dl-ai-6chmabout:sanitized', {
+            const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), 180000);
+          const res = await fetch('https://dl-ai-6chmabout:sanitized', {
+            signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({ history: active.history, persona: personaSelect.value })
             });
-            const data = await res.json();
+            clearTimeout(timerId);
+          const data = await res.json();
             typingBubble.remove();
             const aiParts = [{ text: data.reply }];
             addMsg(aiParts, 'ai');
@@ -509,11 +513,15 @@
       async function sendToAI() {
         const typingBubble = showTyping();
         try {
+          const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), 180000);
           const res = await fetch('https://dl-ai-6chmabout:sanitized', {
+            signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ history: active.history, persona: personaSelect.value })
           });
+          clearTimeout(timerId);
           const data = await res.json();
           typingBubble.remove();
           const aiParts = [{ text: data.reply }];
@@ -577,7 +585,8 @@
             message: document.getElementById('fb-text').value.trim()
           })
         });
-        const data = await res.json();
+        clearTimeout(timerId);
+          const data = await res.json();
         if (data.success) {
           alert('Feedback sent to Admin! Thank you.');
           fbForm.reset();

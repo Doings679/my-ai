@@ -418,12 +418,16 @@ HTML_PAGE = """
           div.remove();
           const typingBubble = showTyping();
           try {
-            const res = await fetch('/chat', {
+            const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), 180000);
+          const res = await fetch('/chat', {
+            signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({ history: active.history, persona: personaSelect.value })
             });
-            const data = await res.json();
+            clearTimeout(timerId);
+          const data = await res.json();
             typingBubble.remove();
             const aiParts = [{ text: data.reply }];
             addMsg(aiParts, 'ai');
@@ -538,11 +542,15 @@ HTML_PAGE = """
       async function sendToAI() {
         const typingBubble = showTyping();
         try {
+          const controller = new AbortController();
+          const timerId = setTimeout(() => controller.abort(), 180000);
           const res = await fetch('/chat', {
+            signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ history: active.history, persona: personaSelect.value })
           });
+          clearTimeout(timerId);
           const data = await res.json();
           typingBubble.remove();
           const aiParts = [{ text: data.reply }];
@@ -606,7 +614,8 @@ HTML_PAGE = """
             message: document.getElementById('fb-text').value.trim()
           })
         });
-        const data = await res.json();
+        clearTimeout(timerId);
+          const data = await res.json();
         if (data.success) {
           alert('Feedback sent to Admin! Thank you.');
           fbForm.reset();
@@ -706,6 +715,7 @@ def chat():
     response = requests.post(
         GEMINI_URL,
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        timeout=180,
         json={
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": user_history
