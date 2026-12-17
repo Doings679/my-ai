@@ -629,6 +629,13 @@ HTML_PAGE = """
 </html>
 """
 
+@app.after_request
+def add_cors(resp):
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    resp.headers["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
+    return resp
+
 @app.route("/robots.txt")
 def robots():
     return "User-agent: *\nAllow: /\n", 200, {"Content-Type": "text/plain"}
