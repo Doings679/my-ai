@@ -79,10 +79,13 @@
 </head>
 <body>
   <header>
-    <div class="header-left">
-      <button id="menu-btn" class="top-btn" type="button">&#9776;</button>
-      <span>DL. X</span>
-    </div>
+<div class="header-left">
+  <button id="menu-btn" class="top-btn" type="button">&#9776;</button>
+  <span>DL. X</span>
+  <span id="server-status" style="font-size:11px; margin-left:8px; color:#f0b84b;">
+    ● Checking...
+  </span>
+</div>
     <div class="header-btns">
       <select id="persona" title="AI Mode">
         <option value="general">General</option>
@@ -167,52 +170,38 @@
         const db = await openThreadsDB();
         const tx = db.transaction('store', 'readonly');
         const req = tx.objectStore('store').get(THREADS_KEY);
+
         req.onsuccess = () => {
-          if (req.result && req.result.length) {
+          if ((!threads || !threads.length) && req.result && req.result.length) {
             threads = req.result;
-            if (!threads.some(x => x.id === currentId)) {
-              currentId = threads[0].id;
-            }
-            checkAutoArchive();
-            const LAST_ACTIVE_KEY = 'dlx_last_active';
-    const IDLE_LIMIT_MS = 3 * 60 * 1000;
+          }
 
-    function markActive() {
-      localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
-    }
+          if (!threads || !threads.length) {
+            restoreBackupFile();
+          }
 
-    function checkAutoArchive() {
-      const last = parseInt(localStorage.getItem(LAST_ACTIVE_KEY) || '0', 10);
-      if (last && (Date.now() - last > IDLE_LIMIT_MS)) {
-        const active = threads.find(x => x.id === currentId);
-        if (active && active.history && active.history.length > 0) {
-          const fresh = { id: Date.now().toString(), title: 'New Chat', history: [] };
-          threads.unshift(fresh);
-          currentId = fresh.id;
-          saveThreads();
-        }
-      }
-      markActive();
-    }
+          if (!threads.some(x => x.id === currentId)) {
+            currentId = threads.length ? threads[0].id : null;
+          }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        markActive();
-      } else if (document.visibilityState === 'visible') {
-        checkAutoArchive();
+          try {
+            localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+          } catch (e) {}
+
+          renderSavedChat();
+          renderThreadList();
+        };
+
+        req.onerror = () => {
+          if (!threads.length) restoreBackupFile();
+          renderSavedChat();
+          renderThreadList();
+        };
+      } catch (e) {
+        if (!threads.length) restoreBackupFile();
         renderSavedChat();
         renderThreadList();
       }
-    });
-    window.addEventListener('pagehide', markActive);
-
-    checkAutoArchive();
-    renderSavedChat();
-    loadThreadsFromDB();
-            renderThreadList();
-          }
-        };
-      } catch (e) {}
     }
 
     function saveThreads() {
@@ -225,6 +214,82 @@
       }).catch(() => {});
       renderThreadList();
     }
+
+    const BACKUP_IDLE_MS = 4 * 60 * 1000;
+    let backupIdleTimer = null;
+
+    function saveBackupFile() {
+      try {
+        if (window.AndroidBridge &&
+            typeof AndroidBridge.saveBackup === 'function') {
+          const backup = {
+            threads: threads,
+            currentId: currentId,
+            persona: personaSelect.value,
+            savedAt: Date.now()
+          };
+          AndroidBridge.saveBackup(JSON.stringify(backup));
+        }
+      } catch (e) {
+        console.log('Backup save failed:', e);
+      }
+    }
+
+    function restoreBackupFile() {
+      try {
+        if (!window.AndroidBridge ||
+            typeof AndroidBridge.loadBackup !== 'function') return false;
+
+        const raw = AndroidBridge.loadBackup();
+        if (!raw) return false;
+
+        const backup = JSON.parse(raw);
+        if (!Array.isArray(backup.threads) || !backup.threads.length) {
+          return false;
+        }
+
+        threads = backup.threads;
+        currentId = backup.currentId &&
+          threads.some(t => t.id === backup.currentId)
+          ? backup.currentId : threads[0].id;
+
+        if (backup.persona) personaSelect.value = backup.persona;
+
+        localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+        return true;
+      } catch (e) {
+        console.log('Backup restore failed:', e);
+        return false;
+      }
+    }
+
+    function scheduleIdleBackup() {
+      clearTimeout(backupIdleTimer);
+      backupIdleTimer = setTimeout(() => {
+        saveThreads();
+        saveBackupFile();
+      }, BACKUP_IDLE_MS);
+    }
+
+    ['click', 'keydown', 'touchstart', 'input', 'change'].forEach(eventName => {
+      document.addEventListener(eventName, scheduleIdleBackup, { passive: true });
+    });
+
+    window.addEventListener('pagehide', () => {
+      saveThreads();
+      saveBackupFile();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        saveThreads();
+        saveBackupFile();
+      } else {
+        scheduleIdleBackup();
+      }
+    });
+
+    scheduleIdleBackup();
 
     function getActiveThread() {
       let t = threads.find(x => x.id === currentId);
@@ -322,43 +387,90 @@
       });
       return temp.innerHTML;
     }
+      function storeImagesInParts(parts) {
+        return parts.map(p => {
+          if (!p.inline_data) return p;
 
-parts.forEach(p => {
-  const imageData = p.inline_data || p.inlineData;
+          try {
+            if (window.AndroidBridge &&
+                typeof AndroidBridge.savePrivateImage === 'function') {
+              const filename = AndroidBridge.savePrivateImage(
+                p.inline_data.data,
+                p.inline_data.mime_type
+              );
 
-  if (imageData) {
-    const mimeType = imageData.mime_type || imageData.mimeType || 'image/jpeg';
-    const base64 = imageData.data;
+              if (filename) {
+                return {
+                  local_image: {
+                    filename: filename,
+                    mime_type: p.inline_data.mime_type
+                  }
+                };
+              }
+            }
+          } catch (e) {
+            console.log('Private image save failed:', e);
+          }
 
-    if (base64) {
-      const img = document.createElement('img');
-      img.className = 'chat-img';
-      img.src = `data:${mimeType};base64,${base64}`;
-      div.appendChild(img);
-    }
-  } else if (p.text) {
-    fullText += p.text;
+          // Keep the original image if private storage is unavailable.
+          return p;
+        });
+      }
 
-    if (cls === 'ai' && typeof marked !== 'undefined') {
-      const content = document.createElement('div');
-      content.innerHTML = formatAIHtml(p.text);
-      div.appendChild(content);
-    } else {
-      const span = document.createElement('span');
-      span.textContent = p.text;
-      div.appendChild(span);
-    }
-  }
-});
-    function addMsg(parts, cls) {
+      function prepareHistoryForAI(history) {
+        return history.map(item => ({
+          ...item,
+          parts: (item.parts || []).map(p => {
+            if (!p.local_image) return p;
+
+            try {
+              if (window.AndroidBridge &&
+                  typeof AndroidBridge.loadPrivateImage === 'function') {
+                const data = AndroidBridge.loadPrivateImage(
+                  p.local_image.filename
+                );
+
+                if (data) {
+                  return {
+                    inline_data: {
+                      mime_type: p.local_image.mime_type,
+                      data: data
+                    }
+                  };
+                }
+              }
+            } catch (e) {
+              console.log('Private image load failed:', e);
+            }
+
+            return {
+              text: '[Previously attached image is unavailable on this device.]'
+            };
+          })
+        }));
+      }
+
+      function addMsg(parts, cls) {
       const div = document.createElement('div');
       div.className = 'msg ' + cls;
       let fullText = '';
       parts.forEach(p => {
-        if (p.inline_data) {
+        if (p.local_image || p.inline_data) {
           const img = document.createElement('img');
           img.className = 'chat-img';
-          img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
+
+          if (p.local_image && window.AndroidBridge &&
+              typeof AndroidBridge.loadPrivateImage === 'function') {
+            const data = AndroidBridge.loadPrivateImage(p.local_image.filename);
+            if (data) {
+              img.src = 'data:' + p.local_image.mime_type + ';base64,' + data;
+            } else {
+              img.alt = 'Saved image is unavailable';
+            }
+          } else if (p.inline_data) {
+            img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
+          }
+
           div.appendChild(img);
         } else if (p.text) {
           fullText += p.text;
@@ -389,16 +501,34 @@ parts.forEach(p => {
         downBtn.title = 'Not good';
         downBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>';
 
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'regen-pill';
+        copyBtn.textContent = 'Copy';
+        copyBtn.onclick = async () => {
+          try {
+            if (window.AndroidBridge && AndroidBridge.copyText) {
+              AndroidBridge.copyText(fullText);
+            } else if (navigator.clipboard) {
+              await navigator.clipboard.writeText(fullText);
+            }
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+          } catch (e) {
+            copyBtn.textContent = 'Copy failed';
+          }
+        };
+
         const regenBtn = document.createElement('button');
         regenBtn.type = 'button';
         regenBtn.className = 'regen-pill';
-        regenBtn.textContent = '↻ Try another answer';
-        regenBtn.style.display = 'none';
+        regenBtn.textContent = '↻ Retry';
+        regenBtn.style.display = 'inline-block';
 
         upBtn.onclick = () => {
           upBtn.classList.add('active');
           downBtn.classList.remove('active');
-          regenBtn.style.display = 'none';
+          // Retry remains visible after thumbs-up.
         };
 
         downBtn.onclick = () => {
@@ -415,17 +545,18 @@ parts.forEach(p => {
           }
           div.remove();
           const typingBubble = showTyping();
+          let timerId;
           try {
             const controller = new AbortController();
-          const timerId = setTimeout(() => controller.abort(), 180000);
+            timerId = setTimeout(() => controller.abort(), 180000);
           const res = await fetch('https://dl-ai-6chmabout:sanitized', {
             signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+              body: JSON.stringify({ history: prepareHistoryForAI(active.history), persona: personaSelect.value })
             });
+            const data = await res.json();
             clearTimeout(timerId);
-          const data = await res.json();
             typingBubble.remove();
             const aiParts = [{ text: data.reply }];
             addMsg(aiParts, 'ai');
@@ -434,12 +565,17 @@ parts.forEach(p => {
               saveThreads();
             }
           } catch (err) {
+            clearTimeout(timerId);
             typingBubble.remove();
-            addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+            const message = err.name === 'AbortError'
+              ? 'The AI took too long to respond (3-minute limit). Please try again.'
+              : 'Error connecting to AI. Please check your connection.';
+            addMsg([{ text: message }], 'ai');
           }
         };
 
-        rateBar.appendChild(upBtn);
+        rateBar.appendChild(copyBtn);
+          rateBar.appendChild(upBtn);
         rateBar.appendChild(downBtn);
         rateBar.appendChild(regenBtn);
         div.appendChild(rateBar);
@@ -507,6 +643,7 @@ parts.forEach(p => {
 
     renderSavedChat();
 
+      loadThreadsFromDB();
     form.onsubmit = async (e) => {
       e.preventDefault();
       const text = input.value.trim();
@@ -527,44 +664,51 @@ parts.forEach(p => {
         active.title = (text || "Image query").slice(0, 32);
       }
 
-      addMsg(userParts, 'user');
+        const savedUserParts = storeImagesInParts(userParts);
+        addMsg(savedUserParts, 'user');
       const userBubble = chat.lastElementChild;
       input.value = '';
       pendingImage = null;
       imgInput.value = '';
       imgPreviewBar.style.display = 'none';
 
-      active.history.push({ role: 'user', parts: userParts });
+        active.history.push({ role: 'user', parts: savedUserParts });
       saveThreads();
 
       async function sendToAI() {
         const typingBubble = showTyping();
+        let timerId;
         try {
           const controller = new AbortController();
-          const timerId = setTimeout(() => controller.abort(), 180000);
+          timerId = setTimeout(() => controller.abort(), 180000);
           const res = await fetch('https://dl-ai-6chmabout:sanitized', {
             signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+            body: JSON.stringify({ history: prepareHistoryForAI(active.history), persona: personaSelect.value })
           });
-          clearTimeout(timerId);
           const data = await res.json();
+          clearTimeout(timerId);
           typingBubble.remove();
           const aiParts = Array.isArray(data.parts) && data.parts.length
   ? data.parts
   : [{ text: data.reply || 'The AI returned an empty response.' }];
-          addMsg(aiParts, 'ai');
+          const savedAiParts = storeImagesInParts(aiParts);
+          addMsg(savedAiParts, 'ai');
           const aiBubble = chat.lastElementChild;
           if (!res.ok || data.reply.startsWith('Error ')) {
             showRetry(aiBubble);
           } else {
-            active.history.push({ role: 'model', parts: aiParts });
+            active.history.push({ role: 'model', parts: savedAiParts });
             saveThreads();
           }
         } catch (err) {
+          clearTimeout(timerId);
           typingBubble.remove();
-          addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+          const message = err.name === 'AbortError'
+            ? 'The AI took too long to respond (3-minute limit). Please try again.'
+            : 'Error connecting to AI. Please check your connection.';
+          addMsg([{ text: message }], 'ai');
           const aiBubble = chat.lastElementChild;
           showRetry(aiBubble);
         }
@@ -634,5 +778,44 @@ parts.forEach(p => {
       navigator.serviceWorker.register("/sw.js");
     }
   </script>
+<script>
+async function checkServerStatus() {
+  const status = document.getElementById('server-status');
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+
+    const response = await fetch(
+      'https://doings-ai.onrender.com/health',
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      }
+    );
+
+    clearTimeout(timeout);
+
+    if (!response.ok) throw new Error('Server unavailable');
+
+    const data = await response.json();
+
+    if (data.status === 'online') {
+      status.textContent = '● Online';
+      status.style.color = '#22c55e';
+    } else {
+      throw new Error('Not ready');
+    }
+
+  } catch (error) {
+    status.textContent = '● Waking up...';
+    status.style.color = '#f0b84b';
+  }
+}
+
+checkServerStatus();
+setInterval(checkServerStatus, 15000);
+</script>
 </body>
 </html>

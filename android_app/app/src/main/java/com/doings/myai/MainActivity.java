@@ -29,23 +29,6 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_RESULT_CODE = 1001;
-        @JavascriptInterface
-        public void copyText(String text) {
-            try {
-                ClipboardManager clipboard =
-                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-
-                ClipData clip = ClipData.newPlainText("DL X", text);
-                clipboard.setPrimaryClip(clip);
-
-                Toast.makeText(MainActivity.this,
-                    "Copied to clipboard!", Toast.LENGTH_SHORT).show();
-
-            } catch (Exception e) {
-                Toast.makeText(MainActivity.this,
-                    "Copy failed!", Toast.LENGTH_SHORT).show();
-            }
-        }
     public class AndroidBridge {
         @JavascriptInterface
         public void saveImage(String base64Data, String mimeType) {
@@ -78,6 +61,103 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Save failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
         }
+
+        @JavascriptInterface
+        public void copyText(String text) {
+            try {
+                ClipboardManager clipboard =
+                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+
+                ClipData clip = ClipData.newPlainText("DL X", text);
+                clipboard.setPrimaryClip(clip);
+
+                Toast.makeText(MainActivity.this,
+                    "Copied to clipboard!", Toast.LENGTH_SHORT).show();
+
+            } catch (Exception e) {
+                Toast.makeText(MainActivity.this,
+                    "Copy failed!", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @JavascriptInterface
+        public String savePrivateImage(String base64Data, String mimeType) {
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                String ext = mimeType != null && mimeType.contains("jpeg") ? ".jpg" : ".png";
+                String fileName = "img_" + Long.toUnsignedString(System.nanoTime()) + ext;
+
+                File dir = new File(getFilesDir(), "dlx_images");
+                if (!dir.exists() && !dir.mkdirs()) return "";
+
+                File file = new File(dir, fileName);
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(bytes);
+                }
+                return fileName;
+            } catch (Exception e) {
+                android.util.Log.e("DLX", "Private image save failed", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public String loadPrivateImage(String fileName) {
+            try {
+                if (fileName == null || !fileName.matches("img_[0-9]+\\.(jpg|png)")) return "";
+
+                File file = new File(new File(getFilesDir(), "dlx_images"), fileName);
+                if (!file.isFile()) return "";
+
+                java.io.FileInputStream in = new java.io.FileInputStream(file);
+                java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                byte[] data = new byte[8192];
+                int count;
+                while ((count = in.read(data)) != -1) {
+                    buffer.write(data, 0, count);
+                }
+                in.close();
+                return Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) {
+                android.util.Log.e("DLX", "Private image load failed", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void saveBackup(String json) {
+            try {
+                File backupFile = new File(getFilesDir(), "dlx_backup.json");
+                try (FileOutputStream out = new FileOutputStream(backupFile)) {
+                    out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            } catch (Exception e) {
+                android.util.Log.e("DLX", "Backup failed", e);
+            }
+        }
+
+        @JavascriptInterface
+        public String loadBackup() {
+            try {
+                File backupFile = new File(getFilesDir(), "dlx_backup.json");
+                if (!backupFile.exists()) return "";
+
+                java.io.FileInputStream in = new java.io.FileInputStream(backupFile);
+                java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                byte[] data = new byte[4096];
+                int count;
+
+                while ((count = in.read(data)) != -1) {
+                    buffer.write(data, 0, count);
+                }
+                in.close();
+
+                return buffer.toString("UTF-8");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
     }
 
     @Override
@@ -120,7 +200,7 @@ public class MainActivity extends Activity {
         // Wake up Render server silently in the background
         new Thread(() -> {
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL("https://onrender.com").openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://doings-ai.onrender.com/health").openConnection();
                 conn.setConnectTimeout(15000);
                 conn.getResponseCode();
                 conn.disconnect();
