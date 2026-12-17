@@ -1,12 +1,13 @@
-
 <!DOCTYPE html>
 <html>
 <head>
+  <meta name="google-site-verification" content="epQuq1dGhOba4DP60qQ-gjlKif25DtcF3pTAC1jF9ZY" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <meta name="theme-color" content="#121212">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/png">
-  <title>DL. X</title>
+  <title>DL. SpaceX — Free AI Assistant, Tutor, Coder & Image Generator</title>
+  <meta name="description" content="DL. SpaceX is a fast AI chat assistant, study tutor, pro coder, and AI image generator. Use online or download the DL. SpaceX Android app.">
   <script src="marked.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -23,24 +24,13 @@
     .ai { background: transparent; align-self: stretch; max-width: 100%; width: 100%; padding: 6px 2px; border: none; border-radius: 0; }
     .msg img.chat-img { max-width: 100%; max-height: 220px; border-radius: 10px; display: block; margin-bottom: 6px; }
     /* Markdown Styling */
-    .ai { line-height: 1.68; font-size: 15.5px; color: #e5e7eb; }
-    .ai h1, .ai h2, .ai h3 { color: #ffffff; font-weight: 700; margin: 20px 0 10px 0; line-height: 1.35; }
-    .ai h3 { font-size: 18px; }
-    .ai p { margin: 0 0 14px 0; }
+    .ai p { margin: 0 0 8px 0; }
     .ai p:last-child { margin-bottom: 0; }
-    .ai strong { color: #ffffff; font-weight: 700; }
-    .ai ul, .ai ol { margin: 8px 0 16px 0; padding-left: 22px; }
-    .ai li { margin-bottom: 10px; line-height: 1.65; }
-    .ai li:last-child { margin-bottom: 0; }
-    .ai code { background: #262626; border: 1px solid #363636; padding: 2px 6px; border-radius: 6px; font-family: monospace; font-size: 13.5px; color: #f3f4f6; }
+    .ai ul, .ai ol { margin: 4px 0 8px 0; padding-left: 20px; }
+    .ai code { background: #141414; padding: 2px 5px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #93c5fd; }
     .code-wrap { position: relative; margin: 8px 0; background: #111; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
     .code-header { display: flex; justify-content: space-between; align-items: center; background: #1c1c1c; padding: 5px 10px; font-size: 12px; color: #aaa; }
-        .copy-code-btn { display: inline-flex; align-items: center; gap: 5px; background: transparent; color: #aaa; border: none; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; transition: color 0.15s; }
-    .copy-code-btn:active { color: #fff; }
-    .msg-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-    .msg-copy-btn { display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #888; border: none; border-radius: 8px; padding: 6px; cursor: pointer; }
-    .msg-copy-btn:active { background: #222; color: #fff; }
-    .copy-icon-svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .copy-code-btn { background: #2e2e2e; color: #fff; border: none; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
     .code-wrap pre { margin: 0; padding: 10px; overflow-x: auto; font-size: 13px; }
     .code-wrap pre code { background: none; padding: 0; color: #e5e7eb; }
     /* Typing Indicator */
@@ -76,6 +66,15 @@
     .modal-box { background: #1e1e1e; padding: 20px; border-radius: 18px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; }
     .modal-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
     .close-btn { background: none; border: none; color: #aaa; font-size: 22px; cursor: pointer; }
+    .retry-btn { align-self: flex-end; background: #2c2c2c; color: #f87171; border: 1px solid #444; padding: 5px 12px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-top: -4px; }
+    .retry-btn:hover { background: #383838; }
+    #thread-search { width: 100%; box-sizing: border-box; padding: 9px 12px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #333; background: #1e1e1e; color: #fff; font-size: 14px; outline: none; }
+    #thread-search:focus { border-color: #2563eb; }
+    .rate-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .rate-btn { background: none; border: none; color: #fff; opacity: 0.75; cursor: pointer; padding: 3px; display: inline-flex; align-items: center; border-radius: 6px; transition: opacity 0.15s, background 0.15s; }
+    .rate-btn:hover, .rate-btn.active { opacity: 1; background: rgba(255,255,255,0.12); }
+    .regen-pill { background: #2c2c2c; color: #fff; border: 1px solid #444; padding: 4px 10px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-left: 4px; }
+    .regen-pill:hover { background: #3a3a3a; }
   </style>
 </head>
 <body>
@@ -100,7 +99,8 @@
   <div id="drawer-backdrop"></div>
   <aside id="drawer">
     <button id="new-chat-btn" type="button">+ Start New Chat</button>
-    <div id="thread-list"></div>
+    <input id="thread-search" type="search" placeholder="Search saved chats..." autocomplete="off" />
+      <div id="thread-list"></div>
   </aside>
 
   <div id="chat"></div>
@@ -153,8 +153,76 @@
     let currentId = threads.length ? threads[0].id : null;
     let pendingImage = null;
 
+    function openThreadsDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('dlx_db', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('store');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadThreadsFromDB() {
+      try {
+        const db = await openThreadsDB();
+        const tx = db.transaction('store', 'readonly');
+        const req = tx.objectStore('store').get(THREADS_KEY);
+        req.onsuccess = () => {
+          if (req.result && req.result.length) {
+            threads = req.result;
+            if (!threads.some(x => x.id === currentId)) {
+              currentId = threads[0].id;
+            }
+            checkAutoArchive();
+            const LAST_ACTIVE_KEY = 'dlx_last_active';
+    const IDLE_LIMIT_MS = 3 * 60 * 1000;
+
+    function markActive() {
+      localStorage.setItem(LAST_ACTIVE_KEY, Date.now().toString());
+    }
+
+    function checkAutoArchive() {
+      const last = parseInt(localStorage.getItem(LAST_ACTIVE_KEY) || '0', 10);
+      if (last && (Date.now() - last > IDLE_LIMIT_MS)) {
+        const active = threads.find(x => x.id === currentId);
+        if (active && active.history && active.history.length > 0) {
+          const fresh = { id: Date.now().toString(), title: 'New Chat', history: [] };
+          threads.unshift(fresh);
+          currentId = fresh.id;
+          saveThreads();
+        }
+      }
+      markActive();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        markActive();
+      } else if (document.visibilityState === 'visible') {
+        checkAutoArchive();
+        renderSavedChat();
+        renderThreadList();
+      }
+    });
+    window.addEventListener('pagehide', markActive);
+
+    checkAutoArchive();
+    renderSavedChat();
+    loadThreadsFromDB();
+            renderThreadList();
+          }
+        };
+      } catch (e) {}
+    }
+
     function saveThreads() {
-      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      try {
+        localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      } catch (e) {}
+      openThreadsDB().then(db => {
+        const tx = db.transaction('store', 'readwrite');
+        tx.objectStore('store').put(threads, THREADS_KEY);
+      }).catch(() => {});
       renderThreadList();
     }
 
@@ -192,9 +260,19 @@
     document.getElementById('new-chat-btn').onclick = startNewChat;
     document.getElementById('new-top-btn').onclick = startNewChat;
 
+    const threadSearch = document.getElementById('thread-search');
+    if (threadSearch) {
+      threadSearch.oninput = () => renderThreadList();
+    }
+
     function renderThreadList() {
+      const q = (threadSearch ? threadSearch.value : '').trim().toLowerCase();
       threadList.innerHTML = '';
-      threads.forEach(t => {
+      threads.filter(t => {
+        if (!q) return true;
+        if ((t.title || '').toLowerCase().includes(q)) return true;
+        return (t.history || []).some(m => (m.parts || []).some(p => (p.text || '').toLowerCase().includes(q)));
+      }).forEach(t => {
         const item = document.createElement('div');
         item.className = 'thread-item' + (t.id === currentId ? ' active' : '');
         const span = document.createElement('span');
@@ -217,54 +295,32 @@
       });
     }
 
-    const COPY_SVG = '<svg class="copy-icon-svg" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
-    const TICK_SVG = '<svg class="copy-icon-svg" style="color:#4ade80;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-
-    function copyTextToClipboard(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta);
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(() => {});
-      }
-    }
-
-    function renderFormattedAI(container, rawText) {
-      container.innerHTML = marked.parse(rawText);
-      container.querySelectorAll('pre').forEach(pre => {
-        const codeEl = pre.querySelector('code');
-        const langClass = codeEl ? Array.from(codeEl.classList).find(c => c.startsWith('language-')) : null;
-        const langName = langClass ? langClass.replace('language-', '') : 'code';
-
+    function formatAIHtml(rawText) {
+      if (typeof marked === 'undefined') return rawText;
+      const rawHtml = marked.parse(rawText);
+      const temp = document.createElement('div');
+      temp.innerHTML = rawHtml;
+      temp.querySelectorAll('pre').forEach(pre => {
         const wrap = document.createElement('div');
         wrap.className = 'code-wrap';
         const bar = document.createElement('div');
         bar.className = 'code-header';
-        const label = document.createElement('span');
-        label.textContent = langName;
-
+        bar.innerHTML = '<span>Code</span>';
         const btn = document.createElement('button');
         btn.className = 'copy-code-btn';
         btn.type = 'button';
-        btn.innerHTML = COPY_SVG + '<span>Copy</span>';
+        btn.textContent = 'Copy';
         btn.onclick = () => {
-          copyTextToClipboard(codeEl ? codeEl.innerText : pre.innerText);
-          btn.innerHTML = TICK_SVG + '<span style="color:#4ade80;">Copied</span>';
-          setTimeout(() => { btn.innerHTML = COPY_SVG + '<span>Copy</span>'; }, 1500);
+          navigator.clipboard.writeText(pre.innerText);
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
         };
-
-        bar.appendChild(label);
         bar.appendChild(btn);
         pre.parentNode.insertBefore(wrap, pre);
         wrap.appendChild(bar);
         wrap.appendChild(pre);
       });
+      return temp.innerHTML;
     }
 
     function addMsg(parts, cls) {
@@ -275,32 +331,13 @@
         if (p.inline_data) {
           const img = document.createElement('img');
           img.className = 'chat-img';
-          img.style.maxHeight = cls === 'ai' ? '360px' : '220px';
           img.src = 'data:' + p.inline_data.mime_type + ';base64,' + p.inline_data.data;
           div.appendChild(img);
-          if (cls === 'ai') {
-            const saveBtn = document.createElement('button');
-            saveBtn.type = 'button';
-            saveBtn.className = 'top-btn';
-            saveBtn.style.marginBottom = '8px';
-            saveBtn.textContent = '⬇ Save Image';
-            saveBtn.onclick = () => {
-              if (window.AndroidBridge && window.AndroidBridge.saveImage) {
-                window.AndroidBridge.saveImage(p.inline_data.data, p.inline_data.mime_type);
-              } else {
-                const a = document.createElement('a');
-                a.href = img.src;
-                a.download = 'dlx-image.png';
-                a.click();
-              }
-            };
-            div.appendChild(saveBtn);
-          }
         } else if (p.text) {
           fullText += p.text;
           if (cls === 'ai' && typeof marked !== 'undefined') {
             const content = document.createElement('div');
-            renderFormattedAI(content, p.text);
+            content.innerHTML = formatAIHtml(p.text);
             div.appendChild(content);
           } else {
             const span = document.createElement('span');
@@ -309,21 +346,72 @@
           }
         }
       });
-      if (cls === 'ai' && fullText) {
-        const actions = document.createElement('div');
-        actions.className = 'msg-actions';
-        const msgCopyBtn = document.createElement('button');
-        msgCopyBtn.className = 'msg-copy-btn';
-        msgCopyBtn.type = 'button';
-        msgCopyBtn.title = 'Copy response';
-        msgCopyBtn.innerHTML = COPY_SVG;
-        msgCopyBtn.onclick = () => {
-          copyTextToClipboard(fullText);
-          msgCopyBtn.innerHTML = TICK_SVG;
-          setTimeout(() => { msgCopyBtn.innerHTML = COPY_SVG; }, 1500);
+      if (cls === 'ai' && fullText && !fullText.startsWith("Hey! I'm DL. X.") && !fullText.startsWith("Error ")) {
+        const rateBar = document.createElement('div');
+        rateBar.className = 'rate-bar';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'rate-btn';
+        upBtn.title = 'Good response';
+        upBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>';
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'rate-btn';
+        downBtn.title = 'Not good';
+        downBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>';
+
+        const regenBtn = document.createElement('button');
+        regenBtn.type = 'button';
+        regenBtn.className = 'regen-pill';
+        regenBtn.textContent = '↻ Try another answer';
+        regenBtn.style.display = 'none';
+
+        upBtn.onclick = () => {
+          upBtn.classList.add('active');
+          downBtn.classList.remove('active');
+          regenBtn.style.display = 'none';
         };
-        actions.appendChild(msgCopyBtn);
-        div.appendChild(actions);
+
+        downBtn.onclick = () => {
+          downBtn.classList.add('active');
+          upBtn.classList.remove('active');
+          regenBtn.style.display = 'inline-block';
+        };
+
+        regenBtn.onclick = async () => {
+          const active = getActiveThread();
+          if (active.history.length && active.history[active.history.length - 1].role === 'model') {
+            active.history.pop();
+            saveThreads();
+          }
+          div.remove();
+          const typingBubble = showTyping();
+          try {
+            const res = await fetch('https://onrender.com, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+            });
+            const data = await res.json();
+            typingBubble.remove();
+            const aiParts = [{ text: data.reply }];
+            addMsg(aiParts, 'ai');
+            if (res.ok && !data.reply.startsWith('Error ')) {
+              active.history.push({ role: 'model', parts: aiParts });
+              saveThreads();
+            }
+          } catch (err) {
+            typingBubble.remove();
+            addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+          }
+        };
+
+        rateBar.appendChild(upBtn);
+        rateBar.appendChild(downBtn);
+        rateBar.appendChild(regenBtn);
+        div.appendChild(rateBar);
       }
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
@@ -409,6 +497,7 @@
       }
 
       addMsg(userParts, 'user');
+      const userBubble = chat.lastElementChild;
       input.value = '';
       pendingImage = null;
       imgInput.value = '';
@@ -417,26 +506,52 @@
       active.history.push({ role: 'user', parts: userParts });
       saveThreads();
 
-      const typingBubble = showTyping();
-      try {
-        const res = await fetch('https://' + 'doings-ai' + '.onrender' + '.com/chat', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ history: active.history, persona: personaSelect.value })
-        });
-        const data = await res.json();
-        typingBubble.remove();
-        const aiParts = data.parts && data.parts.length ? data.parts : [{ text: data.reply }];
-        addMsg(aiParts, 'ai');
-        if (!data.reply.startsWith('Error ')) {
-          const textOnly = aiParts.filter(p => p.text);
-          active.history.push({ role: 'model', parts: textOnly.length ? textOnly : [{ text: data.reply }] });
-          saveThreads();
+      async function sendToAI() {
+        const typingBubble = showTyping();
+        try {
+          const res = await fetch('https://onrender.com, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+          });
+          const data = await res.json();
+          typingBubble.remove();
+          const aiParts = [{ text: data.reply }];
+          addMsg(aiParts, 'ai');
+          const aiBubble = chat.lastElementChild;
+          if (!res.ok || data.reply.startsWith('Error ')) {
+            showRetry(aiBubble);
+          } else {
+            active.history.push({ role: 'model', parts: aiParts });
+            saveThreads();
+          }
+        } catch (err) {
+          typingBubble.remove();
+          addMsg([{ text: 'Error connecting to AI.' }], 'ai');
+          const aiBubble = chat.lastElementChild;
+          showRetry(aiBubble);
         }
-      } catch (err) {
-        typingBubble.remove();
-        addMsg([{ text: 'Error connecting to AI.' }], 'ai');
       }
+
+      function showRetry(aiBubble) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'retry-btn';
+        btn.textContent = '↻ Retry';
+        btn.onclick = () => {
+          btn.remove();
+          if (aiBubble) aiBubble.remove();
+          sendToAI();
+        };
+        if (userBubble) {
+          userBubble.insertAdjacentElement('afterend', btn);
+        } else {
+          chat.appendChild(btn);
+        }
+        chat.scrollTop = chat.scrollHeight;
+      }
+
+      await sendToAI();
     };
 
     // Feedback Modal Logic

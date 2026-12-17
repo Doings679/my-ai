@@ -20,6 +20,8 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private WebView webView;
@@ -64,14 +66,16 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.AppTheme);
         super.onCreate(savedInstanceState);
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#121212"));
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowUniversalAccessFromFileURLs(true);
 
@@ -94,7 +98,19 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        webView.loadUrl("https://dl-ai-6chm.onrender.com");
+
+        // Wake up Render server silently in the background
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL("https://onrender.com").openConnection();
+                conn.setConnectTimeout(15000);
+                conn.getResponseCode();
+                conn.disconnect();
+            } catch (Exception ignored) {}
+        }).start();
+
+        // Load bundled UI instantaneously (works offline and online)
+        webView.loadUrl("file:///android_asset/index.html");
     }
 
     @Override
