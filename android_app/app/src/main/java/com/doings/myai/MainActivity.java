@@ -3,6 +3,8 @@ package com.doings.myai;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -27,7 +29,23 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_RESULT_CODE = 1001;
+        @JavascriptInterface
+        public void copyText(String text) {
+            try {
+                ClipboardManager clipboard =
+                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
 
+                ClipData clip = ClipData.newPlainText("DL X", text);
+                clipboard.setPrimaryClip(clip);
+
+                Toast.makeText(MainActivity.this,
+                    "Copied to clipboard!", Toast.LENGTH_SHORT).show();
+
+            } catch (Exception e) {
+                Toast.makeText(MainActivity.this,
+                    "Copy failed!", Toast.LENGTH_SHORT).show();
+            }
+        }
     public class AndroidBridge {
         @JavascriptInterface
         public void saveImage(String base64Data, String mimeType) {
