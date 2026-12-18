@@ -549,7 +549,7 @@
           try {
             const controller = new AbortController();
             timerId = setTimeout(() => controller.abort(), 180000);
-          const res = await fetch('https://dl-ai-6chmabout:sanitized', {
+          const res = await fetch('https://doings-ai.onrender.com/chat', {
             signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
@@ -681,7 +681,7 @@
         try {
           const controller = new AbortController();
           timerId = setTimeout(() => controller.abort(), 180000);
-          const res = await fetch('https://dl-ai-6chmabout:sanitized', {
+          const res = await fetch('https://doings-ai.onrender.com/chat', {
             signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
