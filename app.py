@@ -697,11 +697,13 @@ def chat():
     if is_image_req and has_img:
         import base64
         import io
-        from huggingface_hub import InferenceClient
+        from PIL import Image
 
-        hf_token = os.getenv("HF_TOKEN")
-        if not hf_token:
-            return jsonify({"reply": "Error: HF_TOKEN is not set in Render Environment Variables yet."})
+        account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+        cf_token = os.getenv("CLOUDFLARE_API_TOKEN")
+
+        if not account_id or not cf_token:
+            return jsonify({"reply": "Cloudflare credentials are missing in Render."})
 
         try:
             img_part = next(
@@ -717,20 +719,52 @@ def chat():
 
             image_bytes = base64.b64decode(img_data)
 
-            client = InferenceClient(
-                provider="fal-ai",
-                api_key=hf_token,
+            image = Image.open(io.BytesIO(image_bytes))
+            image.thumbnail((511, 511))
+            image = image.convert("RGB")
+
+            image_buffer = io.BytesIO()
+            image.save(image_buffer, format="JPEG")
+            image_buffer.seek(0)
+
+            cf_url = (
+                "https://api.cloudflare.com/client/v4/accounts/"
+                + account_id
+                + "/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
             )
 
-            edited_image = client.image_to_image(
-                image_bytes,
-                prompt=last_text,
-                model="Qwen/Qwen-Image-Edit",
+            cf_res = requests.post(
+                cf_url,
+                headers={
+                    "Authorization": f"Bearer {cf_token}"
+                },
+                data={
+                    "prompt": last_text,
+                    "width": "1024",
+                    "height": "1024"
+                },
+                files={
+                    "input_image_0": (
+                        "uploaded.jpg",
+                        image_buffer,
+                        "image/jpeg"
+                    )
+                },
+                timeout=180
             )
 
-            output = io.BytesIO()
-            edited_image.save(output, format="PNG")
-            b64_out = base64.b64encode(output.getvalue()).decode("utf-8")
+            if cf_res.status_code != 200:
+                return jsonify({
+                    "reply": f"Cloudflare image error {cf_res.status_code}: {cf_res.text[:1000]}"
+                })
+
+            result = cf_res.json()
+            b64_out = result.get("result", {}).get("image")
+
+            if not b64_out:
+                return jsonify({
+                    "reply": "Cloudflare returned no image. Please try again."
+                })
 
             return jsonify({
                 "reply": "Here is your edited image:",
@@ -746,8 +780,10 @@ def chat():
             })
 
         except Exception as e:
-            print("Image editing error:", str(e))
-            return jsonify({"reply": "Image editing failed: " + str(e)})
+            print("Cloudflare image editing error:", str(e))
+            return jsonify({
+                "reply": "Image editing failed: " + str(e)
+            })
 
     response = requests.post(
         GEMINI_URL,
