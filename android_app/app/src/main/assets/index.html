@@ -39,7 +39,7 @@
     .header-left span { font-weight: 750; font-size: 16px; letter-spacing: .5px; }
     .header-btns { display: flex; align-items: center; gap: 6px; }
 
-    .top-btn, select#persona {
+    .top-btn {
       background: #1c2637;
       color: #dce6f7;
       border: 1px solid #34435c;
@@ -310,7 +310,7 @@
     @media (max-width: 420px) {
       header { padding: 10px 8px; }
       .header-left span { font-size: 14px; }
-      .top-btn, select#persona { padding: 6px 7px; font-size: 11px; }
+      .top-btn { padding: 6px 7px; font-size: 11px; }
       #chat { padding: 13px 10px; }
       .msg { font-size: 14px; }
       .ai { padding: 12px; }
@@ -327,12 +327,7 @@
   </span>
 </div>
     <div class="header-btns">
-      <select id="persona" title="AI Mode">
-        <option value="general">General</option>
-        <option value="tutor">Study Tutor</option>
-        <option value="coder">Pro Coder</option>
-        <option value="pidgin">Naija Pidgin</option>
-      </select>
+      <span id="auto-mode-label" title="DL. X automatically selects the best capability">AUTO</span>
       <button id="new-top-btn" class="top-btn" type="button">+ New</button>
       <button id="fb-open" class="top-btn" type="button">Feedback</button>
     </div>
@@ -381,7 +376,6 @@
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
-    const personaSelect = document.getElementById('persona');
     const imgInput = document.getElementById('img-input');
     const imgBtn = document.getElementById('img-btn');
     const imgPreviewBar = document.getElementById('img-preview-bar');
@@ -465,7 +459,6 @@
           const backup = {
             threads: threads,
             currentId: currentId,
-            persona: personaSelect.value,
             savedAt: Date.now()
           };
           AndroidBridge.saveBackup(JSON.stringify(backup));
@@ -493,7 +486,6 @@
           threads.some(t => t.id === backup.currentId)
           ? backup.currentId : threads[0].id;
 
-        if (backup.persona) personaSelect.value = backup.persona;
 
         localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
         return true;
@@ -831,7 +823,7 @@
             signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ history: prepareHistoryForAI(active.history), persona: personaSelect.value })
+              body: JSON.stringify({ history: prepareHistoryForAI(active.history) })
             });
             const data = await res.json();
             clearTimeout(timerId);
@@ -963,7 +955,7 @@
             signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ history: prepareHistoryForAI(active.history), persona: personaSelect.value })
+            body: JSON.stringify({ history: prepareHistoryForAI(active.history) })
           });
           const data = await res.json();
           clearTimeout(timerId);

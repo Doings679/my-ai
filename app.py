@@ -15,12 +15,7 @@ CORS(app)
 
 STYLE_RULE = " Always format your response so it is super easy to scan: start with a short 1-sentence direct summary with the key answer in **bold**, leave blank lines between paragraphs, use ### numbered headings for sections, use bullet points with **bold lead-ins** for lists, and wrap file names or commands in backticks (`example`). Never write dense walls of text."
 
-PERSONAS = {
-    "general": "You are DL. X, a witty, smart, and helpful personal AI assistant." + STYLE_RULE,
-    "tutor": "You are DL. X in Study Tutor mode. Break complex school, science, and exam topics down step-by-step with simple examples and quick self-check questions." + STYLE_RULE,
-    "coder": "You are DL. X in Pro Coder mode. Give clean, production-ready code, explain bugs clearly, and keep explanations concise and practical." + STYLE_RULE,
-    "pidgin": "You are DL. X in Naija Pidgin mode. Reply in natural, friendly, sharp Nigerian Pidgin English while still giving accurate, smart answers." + STYLE_RULE
-}
+
 
 host = ".".join(["generativelanguage", "googleapis", "com"])
 path = "/v1beta/models/gemini-3.5-flash-lite:generateContent"
@@ -45,7 +40,7 @@ HTML_PAGE = """
     .header-left { display: flex; align-items: center; gap: 8px; }
     .header-left span { font-weight: 700; font-size: 16px; letter-spacing: 0.3px; }
     .header-btns { display: flex; align-items: center; gap: 6px; }
-    .top-btn, select#persona { background: #2a2a2a; color: #e5e5e5; border: 1px solid #383838; padding: 6px 10px; border-radius: 14px; font-size: 12.5px; cursor: pointer; outline: none; }
+    .top-btn { background: #2a2a2a; color: #e5e5e5; border: 1px solid #383838; padding: 6px 10px; border-radius: 14px; font-size: 12.5px; cursor: pointer; outline: none; }
     .top-btn:active { background: #3a3a3a; }
     #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
     .msg { padding: 11px 14px; border-radius: 16px; max-width: 85%; line-height: 1.5; font-size: 15px; word-wrap: break-word; }
@@ -113,12 +108,7 @@ HTML_PAGE = """
       <span>DL. X</span>
     </div>
     <div class="header-btns">
-      <select id="persona" title="AI Mode">
-        <option value="general">General</option>
-        <option value="tutor">Study Tutor</option>
-        <option value="coder">Pro Coder</option>
-        <option value="pidgin">Naija Pidgin</option>
-      </select>
+      <span id="auto-mode-label" title="DL. X automatically selects the best capability">AUTO</span>
       <button id="new-top-btn" class="top-btn" type="button">+ New</button>
       <button id="fb-open" class="top-btn" type="button">Feedback</button>
     </div>
@@ -167,7 +157,6 @@ HTML_PAGE = """
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
-    const personaSelect = document.getElementById('persona');
     const imgInput = document.getElementById('img-input');
     const imgBtn = document.getElementById('img-btn');
     const imgPreviewBar = document.getElementById('img-preview-bar');
@@ -424,7 +413,7 @@ HTML_PAGE = """
             signal: controller.signal,
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+              body: JSON.stringify({ history: active.history })
             });
             clearTimeout(timerId);
           const data = await res.json();
@@ -548,7 +537,7 @@ HTML_PAGE = """
             signal: controller.signal,
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ history: active.history, persona: personaSelect.value })
+            body: JSON.stringify({ history: active.history })
           });
           clearTimeout(timerId);
           const data = await res.json();
@@ -664,8 +653,22 @@ def health():
 def chat():
     data = request.json or {}
     user_history = data.get("history")
-    persona_key = data.get("persona", "general")
-    system_prompt = PERSONAS.get(persona_key, PERSONAS["general"])
+    system_prompt = (
+        "You are DL. X, one integrated AI assistant. "
+        "Automatically understand the user's intention and respond using "
+        "the most appropriate capability. Never ask the user to select a mode. "
+        "For programming, debugging, Python, software, or app development, "
+        "act as an expert coding assistant: provide accurate runnable code, "
+        "explain where to put it, and give clear steps to run and test it. "
+        "For learning requests, teach step by step using simple examples. "
+        "For ordinary questions, respond naturally and helpfully. "
+        "When the user requests Nigerian Pidgin, use natural Nigerian Pidgin. "
+        "When an image is uploaded for analysis, inspect and explain its "
+        "visible contents. Do not assume every uploaded image should be edited. "
+        "Never claim to browse the internet, create files, use voice, or take "
+        "external actions unless the required capability is actually available. "
+        + STYLE_RULE
+    )
 
     if not user_history:
         single_msg = data.get("message", "")
