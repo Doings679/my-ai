@@ -696,26 +696,58 @@ def chat():
 
     if is_image_req and has_img:
         import base64
+        import io
+        from huggingface_hub import InferenceClient
+
         hf_token = os.getenv("HF_TOKEN")
         if not hf_token:
             return jsonify({"reply": "Error: HF_TOKEN is not set in Render Environment Variables yet."})
-        img_part = next(p for p in last_parts if "inline_data" in p or "inlineData" in p)
-        raw_b64 = img_part.get("inline_data", img_part.get("inlineData", {})).get("data", "")
-        hf_url = "https://" + "router.huggingface.co/hf-inference/models/Qwen/Qwen-Image-Edit"
-        hf_res = requests.post(
-            hf_url,
-            headers={"Authorization": f"Bearer {hf_token}", "Content-Type": "application/json"},
-            json={"inputs": raw_b64, "parameters": {"prompt": last_text}},
-            timeout=90
-        )
-        if hf_res.status_code == 200:
-            b64_out = base64.b64encode(hf_res.content).decode("utf-8")
-            mime = hf_res.headers.get("Content-Type", "image/png")
+
+        try:
+            img_part = next(
+                p for p in last_parts
+                if "inline_data" in p or "inlineData" in p
+            )
+            img_data = img_part.get(
+                "inline_data", img_part.get("inlineData", {})
+            ).get("data", "")
+
+            if "," in img_data:
+                img_data = img_data.split(",", 1)[1]
+
+            image_bytes = base64.b64decode(img_data)
+
+            client = InferenceClient(
+                provider="fal-ai",
+                api_key=hf_token,
+            )
+
+            edited_image = client.image_to_image(
+                image_bytes,
+                prompt=last_text,
+                model="Qwen/Qwen-Image-Edit",
+            )
+
+            output = io.BytesIO()
+            edited_image.save(output, format="PNG")
+            b64_out = base64.b64encode(output.getvalue()).decode("utf-8")
+
             return jsonify({
                 "reply": "Here is your edited image:",
-                "parts": [{"text": "Here is your edited image:"}, {"inline_data": {"mime_type": mime, "data": b64_out}}]
+                "parts": [
+                    {"text": "Here is your edited image:"},
+                    {
+                        "inline_data": {
+                            "mime_type": "image/png",
+                            "data": b64_out
+                        }
+                    }
+                ]
             })
-        return jsonify({"reply": f"Image edit error {hf_res.status_code}: {hf_res.text}"})
+
+        except Exception as e:
+            print("Image editing error:", str(e))
+            return jsonify({"reply": "Image editing failed: " + str(e)})
 
     response = requests.post(
         GEMINI_URL,
