@@ -796,10 +796,38 @@ def chat():
     )
 
     if response.status_code == 200:
-        reply = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return jsonify({"reply": reply})
+        try:
+            result = response.json()
+            candidates = result.get("candidates", [])
+
+            if not candidates:
+                feedback = result.get("promptFeedback", {})
+                reason = feedback.get("blockReason", "No response candidate returned.")
+                return jsonify({"reply": f"DL X could not answer: {reason}"})
+
+            content = candidates[0].get("content", {})
+            parts = content.get("parts", [])
+
+            text_parts = [
+                part["text"]
+                for part in parts
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ]
+
+            reply = "\n".join(text_parts).strip()
+
+            if not reply:
+                finish_reason = candidates[0].get("finishReason", "Unknown")
+                reply = f"DL X received no readable text response. Status: {finish_reason}"
+
+            return jsonify({"reply": reply})
+
+        except (ValueError, KeyError, TypeError, IndexError) as e:
+            print("Gemini response parsing error:", str(e))
+            return jsonify({"reply": "DL X received an unexpected response. Please try again."})
+
     else:
-        return jsonify({"reply": f"Error {response.status_code}: {response.text}"})
+        return jsonify({"reply": f"Error {response.status_code}: {response.text[:1000]}"})
 
 def make_png(size):
     rows = []
