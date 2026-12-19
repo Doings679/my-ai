@@ -100,6 +100,27 @@
       margin-bottom: 8px;
     }
 
+    .save-image-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin: 4px 0 12px;
+      padding: 9px 15px;
+      border: 1px solid #5479c8;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #6d5dfc);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .2s;
+    }
+
+    .save-image-btn:hover {
+      opacity: .9;
+      transform: translateY(-1px);
+    }
+
     .ai p { margin: 0 0 12px; }
     .ai p:last-child { margin-bottom: 0; }
     .ai h1, .ai h2, .ai h3, .ai h4 {
@@ -691,6 +712,44 @@
           }
 
           div.appendChild(img);
+
+          if (p.inline_data || p.local_image) {
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'save-image-btn';
+            saveBtn.textContent = '↓ Save to Gallery';
+
+            saveBtn.addEventListener('click', () => {
+              try {
+                let imageData = '';
+                let mimeType = 'image/png';
+
+                if (p.inline_data) {
+                  imageData = p.inline_data.data;
+                  mimeType = p.inline_data.mime_type || mimeType;
+                } else if (p.local_image &&
+                    window.AndroidBridge &&
+                    typeof AndroidBridge.loadPrivateImage === 'function') {
+                  imageData = AndroidBridge.loadPrivateImage(
+                    p.local_image.filename
+                  );
+                  mimeType = p.local_image.mime_type || mimeType;
+                }
+
+                if (imageData && window.AndroidBridge &&
+                    typeof AndroidBridge.saveImage === 'function') {
+                  AndroidBridge.saveImage(imageData, mimeType);
+                } else {
+                  alert('Unable to save this image on this device.');
+                }
+              } catch (e) {
+                console.log('Gallery save failed:', e);
+                alert('Image could not be saved.');
+              }
+            });
+
+            div.appendChild(saveBtn);
+          }
         } else if (p.text) {
           fullText += p.text;
           if (cls === 'ai' && typeof marked !== 'undefined') {

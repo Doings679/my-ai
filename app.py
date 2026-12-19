@@ -681,18 +681,68 @@ def chat():
     is_image_req = any(w in last_text for w in gen_words) or (has_img and any(w in last_text for w in edit_words))
 
     if is_image_req and not has_img:
-        import base64, urllib.parse
-        clean_prompt = urllib.parse.quote(last_text)
-        p_url = "https://" + "image.pollinations.ai/prompt/" + clean_prompt + "?nologo=true"
-        p_res = requests.get(p_url, timeout=60)
-        if p_res.status_code == 200:
-            b64_img = base64.b64encode(p_res.content).decode("utf-8")
-            mime = p_res.headers.get("Content-Type", "image/jpeg")
+        import os
+
+        account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+        cf_token = os.getenv("CLOUDFLARE_API_TOKEN")
+
+        if not account_id or not cf_token:
+            return jsonify({"reply": "Cloudflare credentials are missing in Render."})
+
+        try:
+            cf_url = (
+                "https://api.cloudflare.com/client/v4/accounts/"
+                + account_id
+                + "/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
+            )
+
+            cf_res = requests.post(
+                cf_url,
+                headers={
+                    "Authorization": f"Bearer {cf_token}"
+                },
+                files={
+                    "prompt": (None, last_text),
+                    "width": (None, "1024"),
+                    "height": (None, "1024")
+                },
+                timeout=180
+            )
+
+            if cf_res.status_code != 200:
+                return jsonify({
+                    "reply": f"Cloudflare image error {cf_res.status_code}: {cf_res.text[:1000]}"
+                })
+
+            result = cf_res.json()
+            b64_img = (
+                result.get("result", {}).get("image")
+                or result.get("image")
+            )
+
+            if not b64_img:
+                return jsonify({
+                    "reply": "Cloudflare returned no generated image. Please try again."
+                })
+
             return jsonify({
                 "reply": "Here is your generated image:",
-                "parts": [{"text": "Here is your generated image:"}, {"inline_data": {"mime_type": mime, "data": b64_img}}]
+                "parts": [
+                    {"text": "Here is your generated image:"},
+                    {
+                        "inline_data": {
+                            "mime_type": "image/png",
+                            "data": b64_img
+                        }
+                    }
+                ]
             })
-        return jsonify({"reply": f"Image generator error {p_res.status_code}"})
+
+        except Exception as e:
+            print("Cloudflare image generation error:", str(e))
+            return jsonify({
+                "reply": "Image generation failed. Please try again."
+            })
 
     if is_image_req and has_img:
         import base64
