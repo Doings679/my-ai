@@ -301,11 +301,20 @@
     .retry-btn:hover { background: #30415c; }
     #thread-search { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #354762; background: #1a2434; color: #fff; font-size: 14px; outline: none; }
     #thread-search:focus { border-color: #718bff; }
-    .rate-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 9px; border-top: 1px solid #344057; }
-    .rate-btn { background: none; border: none; color: #dce6f5; opacity: .75; cursor: pointer; padding: 4px; display: inline-flex; align-items: center; border-radius: 7px; transition: opacity .15s, background .15s; }
-    .rate-btn:hover, .rate-btn.active { opacity: 1; background: #30415c; }
-    .regen-pill { background: #202d43; color: #dce6f5; border: 1px solid #465875; padding: 5px 11px; border-radius: 12px; font-size: 12px; cursor: pointer; margin-left: 4px; }
-    .regen-pill:hover { background: #30415c; }
+    .rate-bar { display:flex; align-items:center; gap:14px; margin-top:12px; padding-top:10px; border-top:1px solid #344057; flex-wrap:wrap; }
+    .rate-btn { background:transparent; border:0; color:#aebbd0; opacity:.85; cursor:pointer; padding:7px; display:inline-flex; align-items:center; justify-content:center; border-radius:10px; transition:background .18s,color .18s,transform .18s; }
+    .rate-btn svg { width:19px; height:19px; }
+    .rate-btn:hover { background:#30415c; color:#fff; }
+    .rate-btn.active { opacity:1; background:#263f35; color:#65d69a; }
+    .rate-btn.active.down-active { background:#492b35; color:#ff8998; }
+    .feedback-thanks { color:#65d69a; font-size:12px; }
+    .regen-pill { background:transparent; color:#aebbd0; border:0; padding:7px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+    .regen-pill svg { width:19px; height:19px; }
+    .regen-pill:hover { background:#30415c; color:#fff; }
+    #fb-issue, #fb-text { box-sizing:border-box; width:100%; padding:13px; border:1px solid #536176; border-radius:8px; background:#252f3e; color:#fff; font-size:15px; }
+    #fb-issue { min-height:52px; }
+    #fb-text { resize:vertical; min-height:150px; }
+    #fb-submit { padding:12px; border:0; border-radius:9px; background:#5268bd; color:#fff; font-weight:600; cursor:pointer; }
 
     @media (max-width: 420px) {
       header { padding: 10px 8px; }
@@ -364,10 +373,18 @@
         <span>Send Feedback to Admin</span>
         <button id="fb-close" class="close-btn" type="button">&times;</button>
       </div>
-      <form id="fb-form" style="display:flex; flex-direction:column; gap:10px;">
-        <input id="fb-name" placeholder="Your name or email (optional)" />
-        <textarea id="fb-text" rows="4" placeholder="Write your suggestion, bug report, or feedback..." required></textarea>
-        <button type="submit" id="fb-submit">Send to Gmail</button>
+      <form id="fb-form" style="display:flex; flex-direction:column; gap:12px;">
+        <select id="fb-issue" required>
+          <option value="">Issue</option>
+          <option>Incorrect answer</option>
+          <option>Code or technical problem</option>
+          <option>Response was not helpful</option>
+          <option>Image or file problem</option>
+          <option>Other</option>
+        </select>
+        <textarea id="fb-text" rows="7" placeholder="Share details (optional)"></textarea>
+        <p style="font-size:12px;color:#b7c5da;">Your feedback helps improve DL. X.</p>
+        <button type="submit" id="fb-submit">Submit</button>
       </form>
     </div>
   </div>
@@ -606,11 +623,23 @@
         const btn = document.createElement('button');
         btn.className = 'copy-code-btn';
         btn.type = 'button';
-        btn.textContent = 'Copy';
-        btn.onclick = () => {
-          navigator.clipboard.writeText(pre.innerText);
-          btn.textContent = 'Copied!';
-          setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+        btn.title = 'Copy code';
+        btn.setAttribute('aria-label', 'Copy code');
+        btn.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
+        btn.onclick = async () => {
+          try {
+            if (window.AndroidBridge && AndroidBridge.copyText) {
+              AndroidBridge.copyText(pre.innerText);
+            } else if (navigator.clipboard) {
+              await navigator.clipboard.writeText(pre.innerText);
+            } else {
+              throw new Error('Clipboard unavailable');
+            }
+            btn.title = 'Copied!';
+            setTimeout(() => { btn.title = 'Copy code'; }, 1500);
+          } catch (error) {
+            btn.title = 'Copy failed';
+          }
         };
         bar.appendChild(btn);
         pre.parentNode.insertBefore(wrap, pre);
@@ -773,8 +802,10 @@
 
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
-        copyBtn.className = 'regen-pill';
-        copyBtn.textContent = 'Copy';
+        copyBtn.className = 'rate-btn';
+        copyBtn.title = 'Copy response';
+        copyBtn.setAttribute('aria-label', 'Copy response');
+        copyBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
         copyBtn.onclick = async () => {
           try {
             if (window.AndroidBridge && AndroidBridge.copyText) {
@@ -782,29 +813,41 @@
             } else if (navigator.clipboard) {
               await navigator.clipboard.writeText(fullText);
             }
-            copyBtn.textContent = 'Copied!';
-            setTimeout(() => copyBtn.textContent = 'Copy', 1500);
+            copyBtn.title = 'Copied';
+            setTimeout(() => copyBtn.title = 'Copy response', 1500);
           } catch (e) {
-            copyBtn.textContent = 'Copy failed';
+            copyBtn.title = 'Copy failed';
           }
         };
 
         const regenBtn = document.createElement('button');
         regenBtn.type = 'button';
         regenBtn.className = 'regen-pill';
-        regenBtn.textContent = '↻ Retry';
+        regenBtn.title = 'Retry response';
+        regenBtn.setAttribute('aria-label', 'Retry response');
+        regenBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>';
         regenBtn.style.display = 'inline-block';
 
         upBtn.onclick = () => {
           upBtn.classList.add('active');
-          downBtn.classList.remove('active');
-          // Retry remains visible after thumbs-up.
+          upBtn.classList.remove('down-active');
+          downBtn.classList.remove('active', 'down-active');
+          let thanks = rateBar.querySelector('.feedback-thanks');
+          if (!thanks) {
+            thanks = document.createElement('span');
+            thanks.className = 'feedback-thanks';
+            rateBar.appendChild(thanks);
+          }
+          thanks.textContent = 'Thanks for your feedback!';
         };
 
         downBtn.onclick = () => {
-          downBtn.classList.add('active');
+          downBtn.classList.add('active', 'down-active');
           upBtn.classList.remove('active');
-          regenBtn.style.display = 'inline-block';
+          document.getElementById('fb-issue').value = '';
+          document.getElementById('fb-text').value = '';
+          feedbackResponseText = fullText;
+          fbModal.style.display = 'flex';
         };
 
         regenBtn.onclick = async () => {
@@ -844,9 +887,9 @@
           }
         };
 
-        rateBar.appendChild(copyBtn);
-          rateBar.appendChild(upBtn);
+        rateBar.appendChild(upBtn);
         rateBar.appendChild(downBtn);
+        rateBar.appendChild(copyBtn);
         rateBar.appendChild(regenBtn);
         div.appendChild(rateBar);
       }
@@ -1006,15 +1049,19 @@
     };
 
     // Feedback Modal Logic
+    let feedbackResponseText = '';
     const fbModal = document.getElementById('fb-modal');
     const fbForm = document.getElementById('fb-form');
     const fbSubmit = document.getElementById('fb-submit');
     document.getElementById('fb-open').onclick = () => { fbModal.style.display = 'flex'; };
     document.getElementById('fb-close').onclick = () => { fbModal.style.display = 'none'; };
+    fbModal.addEventListener('click', (e) => {
+      if (e.target === fbModal) fbModal.style.display = 'none';
+    });
 
     fbForm.onsubmit = async (e) => {
       e.preventDefault();
-      fbSubmit.textContent = 'Sending...';
+      fbSubmit.textContent = 'Submitting...';
       fbSubmit.disabled = true;
       try {
         const w3Url = 'https://' + 'web3forms.com' + '/submit';
@@ -1022,16 +1069,17 @@
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
           body: JSON.stringify({
-            access_key: '79fb01d0-253a-495b-aaa5-d7114c1d7430',
+            access_key: 'f0f25205-e992-45ca-ae70-a2a864089039f0f25205-e992-45ca-ae70-a2a864089039',
             subject: 'New Feedback from DL. X App',
-            from_name: document.getElementById('fb-name').value.trim() || 'Anonymous User',
-            message: document.getElementById('fb-text').value.trim()
+            from_name: 'DL X App User',
+            message: 'Issue: ' + document.getElementById('fb-issue').value +
+              '\nDetails: ' + (document.getElementById('fb-text').value.trim() || 'Not provided') +
+              '\n\nRelated AI response: ' + (feedbackResponseText || 'Not supplied')
           })
         });
-        clearTimeout(timerId);
-          const data = await res.json();
+        const data = await res.json();
         if (data.success) {
-          alert('Feedback sent to Admin! Thank you.');
+          alert('Thank you for your feedback!');
           fbForm.reset();
           fbModal.style.display = 'none';
         } else {
@@ -1040,7 +1088,7 @@
       } catch (err) {
         alert('Failed to send feedback.');
       }
-      fbSubmit.textContent = 'Send to Gmail';
+      fbSubmit.textContent = 'Submit';
       fbSubmit.disabled = false;
     };
 
