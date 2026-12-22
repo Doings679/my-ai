@@ -703,8 +703,6 @@ def chat():
     is_image_req = any(w in last_text for w in gen_words) or (has_img and any(w in last_text for w in edit_words))
 
     if is_image_req and not has_img:
-        import os
-
         account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
         cf_token = os.getenv("CLOUDFLARE_API_TOKEN")
 
