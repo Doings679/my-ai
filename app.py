@@ -2,6 +2,7 @@ import os
 import zlib
 import struct
 import requests
+import time
 import socket
 import ipaddress
 import io
@@ -89,7 +90,23 @@ def dlx_public_url(url):
 
 
 def dlx_fetch_research_page(url):
-    max_bytes = 120 * 1024
+    for attempt in range(3):
+        try:
+            result = dlx_fetch_research_page_once(url)
+            return result
+
+        except (requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError) as exc:
+            print("DL X temporary retrieval error:", str(exc))
+
+            if attempt < 2:
+                print(f"DL X retrieval retry {attempt + 1}/2.")
+                time.sleep(2)
+
+    return ""
+
+
+def dlx_fetch_research_page_once(url):
     current_url = url
 
     try:
@@ -106,7 +123,7 @@ def dlx_fetch_research_page(url):
                         "User-Agent": "Mozilla/5.0 (compatible; DLX-ResearchBot/1.0)",
                         "Accept": "text/html,application/xhtml+xml,application/pdf"
                     },
-                    timeout=(4, 7),
+                    timeout=(4, 35),
                     stream=True,
                     allow_redirects=False
                 ) as response:
@@ -123,6 +140,17 @@ def dlx_fetch_research_page(url):
                     content_type = response.headers.get(
                         "Content-Type", ""
                     ).lower()
+
+                    pdf_candidate = (
+                        "application/pdf" in content_type
+                        or "application/octet-stream" in content_type
+                    )
+
+                    max_bytes = (
+                        8 * 1024 * 1024
+                        if pdf_candidate
+                        else 120 * 1024
+                    )
 
                     length = response.headers.get("Content-Length")
                     if length and int(length) > max_bytes:
@@ -179,6 +207,10 @@ def dlx_fetch_research_page(url):
                     return " ".join(parser.parts)[:9000]
 
             return ""
+
+    except (requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError):
+        raise
 
     except Exception as exc:
         print("DL X webpage retrieval error:", str(exc))

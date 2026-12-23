@@ -16,3 +16,4 @@ gTTS
 flask-cors
 Pillow
 pypdf==7.4.2
+fonttools==4.69.1
