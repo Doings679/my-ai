@@ -4,6 +4,8 @@ import struct
 import requests
 import socket
 import ipaddress
+import io
+from pypdf import PdfReader
 from html.parser import HTMLParser
 from urllib.parse import urlparse, urljoin
 from flask import Flask, request, jsonify, render_template_string
@@ -101,8 +103,8 @@ def dlx_fetch_research_page(url):
                 with session.get(
                     current_url,
                     headers={
-                        "User-Agent": "DLX-ResearchBot/1.0",
-                        "Accept": "text/html,application/xhtml+xml"
+                        "User-Agent": "Mozilla/5.0 (compatible; DLX-ResearchBot/1.0)",
+                        "Accept": "text/html,application/xhtml+xml,application/pdf"
                     },
                     timeout=(4, 7),
                     stream=True,
@@ -122,13 +124,9 @@ def dlx_fetch_research_page(url):
                         "Content-Type", ""
                     ).lower()
 
-                    if "text/html" not in content_type and (
-                        "application/xhtml+xml" not in content_type
-                    ):
-                        return ""
-
                     length = response.headers.get("Content-Length")
                     if length and int(length) > max_bytes:
+                        print("DL X retrieval skipped: file exceeds size limit.")
                         return ""
 
                     chunks = []
@@ -140,14 +138,40 @@ def dlx_fetch_research_page(url):
 
                         total += len(chunk)
                         if total > max_bytes:
-                            break
+                            print("DL X retrieval skipped: download exceeds size limit.")
+                            return ""
 
                         chunks.append(chunk)
 
-                    raw_html = b"".join(chunks)
+                    raw_data = b"".join(chunks)
+
+                    if "application/pdf" in content_type or raw_data.startswith(b"%PDF-"):
+                        try:
+                            reader = PdfReader(io.BytesIO(raw_data))
+
+                            if reader.is_encrypted:
+                                print("DL X PDF retrieval skipped: encrypted PDF.")
+                                return ""
+
+                            extracted = []
+                            for page in reader.pages[:8]:
+                                page_text = page.extract_text() or ""
+                                if page_text.strip():
+                                    extracted.append(page_text)
+
+                            return "\n".join(extracted)[:9000]
+
+                        except Exception as pdf_error:
+                            print("DL X PDF extraction error:", str(pdf_error))
+                            return ""
+
+                    if "text/html" not in content_type and (
+                        "application/xhtml+xml" not in content_type
+                    ):
+                        return ""
 
                     encoding = response.encoding or "utf-8"
-                    html = raw_html.decode(encoding, errors="replace")
+                    html = raw_data.decode(encoding, errors="replace")
 
                     parser = DLXTextExtractor()
                     parser.feed(html)
