@@ -46,7 +46,15 @@ public class MainActivity extends Activity {
     private TextToSpeech textToSpeech;
     private boolean ttsReady = false;
     private boolean pendingSpeechStart = false;
+    private boolean voiceSessionActive = false;
+    private boolean voicePaused = false;
+    private int voiceRetryCount = 0;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable voiceRestartTask = () -> {
+        if (voiceSessionActive && !voicePaused) {
+            beginSpeechRecognition();
+        }
+    };
 
     public class AndroidBridge {
         @JavascriptInterface
@@ -179,12 +187,55 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void startVoiceRecognition() {
-            runOnUiThread(() -> beginSpeechRecognition());
+            runOnUiThread(() -> {
+                voiceSessionActive = true;
+                voicePaused = false;
+                voiceRetryCount = 0;
+                mainHandler.removeCallbacks(voiceRestartTask);
+                beginSpeechRecognition();
+            });
         }
 
         @JavascriptInterface
         public void stopVoiceRecognition() {
             runOnUiThread(() -> stopSpeechRecognition());
+        }
+
+        @JavascriptInterface
+        public void pauseVoiceRecognition() {
+            runOnUiThread(() -> {
+                if (!voiceSessionActive || voicePaused) return;
+                voicePaused = true;
+                mainHandler.removeCallbacks(voiceRestartTask);
+                if (speechRecognizer != null) {
+                    speechRecognizer.cancel();
+                }
+                notifyVoiceJavascript("onDLXSpeechStatus", "Paused");
+            });
+        }
+
+        @JavascriptInterface
+        public void resumeVoiceRecognition() {
+            runOnUiThread(() -> {
+                if (!voiceSessionActive || !voicePaused) return;
+                voicePaused = false;
+                beginSpeechRecognition();
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelVoiceRecognition() {
+            runOnUiThread(() -> {
+                voiceSessionActive = false;
+                voicePaused = false;
+                pendingSpeechStart = false;
+                voiceRetryCount = 0;
+                mainHandler.removeCallbacks(voiceRestartTask);
+                if (speechRecognizer != null) {
+                    speechRecognizer.cancel();
+                }
+                notifyVoiceJavascript("onDLXSpeechCancelled", "");
+            });
         }
 
         @JavascriptInterface
@@ -214,7 +265,10 @@ public class MainActivity extends Activity {
     }
 
     private void beginSpeechRecognition() {
+        if (!voiceSessionActive || voicePaused) return;
+
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceSessionActive = false;
             notifyVoiceJavascript("onDLXSpeechError",
                 "Speech recognition is unavailable on this device.");
             return;
@@ -237,49 +291,85 @@ public class MainActivity extends Activity {
                 speechRecognizer.setRecognitionListener(new RecognitionListener() {
                     @Override
                     public void onReadyForSpeech(Bundle params) {
-                        notifyVoiceJavascript("onDLXSpeechStatus", "Listening...");
+                        if (voiceSessionActive && !voicePaused) {
+                            notifyVoiceJavascript("onDLXSpeechStatus", "Listening...");
+                        }
                     }
 
                     @Override
                     public void onBeginningOfSpeech() {
-                        notifyVoiceJavascript("onDLXSpeechStatus", "Hearing you...");
+                        if (voiceSessionActive && !voicePaused) {
+                            notifyVoiceJavascript("onDLXSpeechStatus", "Hearing you...");
+                        }
                     }
 
                     @Override
-                    public void onRmsChanged(float rmsdB) {}
+                    public void onRmsChanged(float rmsdB) {
+                        if (voiceSessionActive && !voicePaused) {
+                            notifyVoiceJavascript("onDLXSpeechLevel",
+                                Float.toString(rmsdB));
+                        }
+                    }
 
                     @Override
                     public void onBufferReceived(byte[] buffer) {}
 
                     @Override
                     public void onEndOfSpeech() {
-                        notifyVoiceJavascript("onDLXSpeechStatus", "Processing...");
-                    }
-
-                    @Override
-                    public void onError(int error) {
-                        notifyVoiceJavascript("onDLXSpeechError",
-                            "Speech recognition error (" + error + "). Please try again.");
-                    }
-
-                    @Override
-                    public void onResults(Bundle results) {
-                        ArrayList<String> matches =
-                            results.getStringArrayList(
-                                SpeechRecognizer.RESULTS_RECOGNITION
-                            );
-
-                        if (matches != null && !matches.isEmpty()) {
-                            notifyVoiceJavascript("onDLXSpeechResult",
-                                matches.get(0));
-                        } else {
-                            notifyVoiceJavascript("onDLXSpeechError",
-                                "No speech was recognized. Please try again.");
+                        if (voiceSessionActive && !voicePaused) {
+                            notifyVoiceJavascript("onDLXSpeechStatus", "Processing...");
                         }
                     }
 
                     @Override
-                    public void onPartialResults(Bundle partialResults) {}
+                    public void onError(int error) {
+                        if (!voiceSessionActive || voicePaused) return;
+
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            voiceRetryCount++;
+                            notifyVoiceJavascript("onDLXSpeechStatus", "Listening...");
+                            mainHandler.removeCallbacks(voiceRestartTask);
+                            mainHandler.postDelayed(voiceRestartTask, 500);
+                        } else {
+                            voiceSessionActive = false;
+                            mainHandler.removeCallbacks(voiceRestartTask);
+                            notifyVoiceJavascript("onDLXSpeechError",
+                                "Speech recognition error (" + error + "). Please try again.");
+                        }
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        if (!voiceSessionActive || voicePaused) return;
+
+                        ArrayList<String> matches = results.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        );
+
+                        if (matches != null && !matches.isEmpty()) {
+                            voiceRetryCount = 0;
+                            notifyVoiceJavascript("onDLXSpeechResult", matches.get(0));
+                            mainHandler.removeCallbacks(voiceRestartTask);
+                            mainHandler.postDelayed(voiceRestartTask, 350);
+                        } else {
+                            mainHandler.removeCallbacks(voiceRestartTask);
+                            mainHandler.postDelayed(voiceRestartTask, 500);
+                        }
+                    }
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {
+                        if (!voiceSessionActive || voicePaused) return;
+
+                        ArrayList<String> matches = partialResults.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        );
+
+                        if (matches != null && !matches.isEmpty()) {
+                            notifyVoiceJavascript("onDLXSpeechPartial", matches.get(0));
+                        }
+                    }
 
                     @Override
                     public void onEvent(int eventType, Bundle params) {}
@@ -295,17 +385,24 @@ public class MainActivity extends Activity {
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
 
             speechRecognizer.startListening(intent);
-
         } catch (Exception e) {
+            voiceSessionActive = false;
+            mainHandler.removeCallbacks(voiceRestartTask);
             notifyVoiceJavascript("onDLXSpeechError",
                 "Could not start speech recognition: " + e.getMessage());
         }
     }
 
     private void stopSpeechRecognition() {
+        voiceSessionActive = false;
+        voicePaused = false;
+        pendingSpeechStart = false;
+        voiceRetryCount = 0;
+        mainHandler.removeCallbacks(voiceRestartTask);
+
         if (speechRecognizer != null) {
             try {
-                speechRecognizer.stopListening();
+                speechRecognizer.cancel();
             } catch (Exception ignored) {}
         }
     }
@@ -432,6 +529,9 @@ public class MainActivity extends Activity {
                 }
             } else {
                 pendingSpeechStart = false;
+                voiceSessionActive = false;
+                voicePaused = false;
+                mainHandler.removeCallbacks(voiceRestartTask);
                 notifyVoiceJavascript("onDLXSpeechError",
                     "Microphone permission was not granted.");
             }

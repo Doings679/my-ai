@@ -2,3 +2,28 @@
 venv/
 __pycache__/
 .env
+
+# Android build files
+**/.gradle/
+**/build/
+local.properties
+android_app/gradle.properties
+
+# Temporary backups
+*.bak
+*.bak*
+*.before-*
+*~
+
+# Temporary development files
+add_backup_java.py
+dlx-check.js
+dlx_test.pdf
+fix_timeouts.py
+patch_buttons.py
+patch_private_images.py
+repair_ai_timeouts.py
+repair_backup.js.py
+repair_dlx.py
+restore_chat_buttons.py
+requirements.tx
