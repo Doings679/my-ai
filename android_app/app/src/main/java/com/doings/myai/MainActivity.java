@@ -464,4 +464,4 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
-\n}\n
+}
