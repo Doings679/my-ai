@@ -352,21 +352,50 @@
     }
 
     .icon-btn.neon-icon {
-      width: 43px;
-      height: 43px;
-      min-width: 43px;
+      position: relative;
+      isolation: isolate;
+      overflow: visible;
+      width: 46px;
+      height: 46px;
+      min-width: 46px;
       border-radius: 50%;
-      color: #65caff;
-      background: #050d18;
-      border: 1px solid #1266a5;
-      box-shadow: 0 0 10px rgba(0, 153, 255, .18),
-                  inset 0 0 10px rgba(0, 153, 255, .08);
-      transition: box-shadow .2s ease, border-color .2s ease;
+      color: #ffffff;
+      background: #05070b;
+      border: 1px solid #123d70;
+      box-shadow: 0 0 12px rgba(0, 119, 255, .18);
+      transition: box-shadow .2s ease;
+    }
+
+    .icon-btn.neon-icon::before,
+    #send-btn::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      padding: 1.5px;
+      border-radius: inherit;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg 285deg,
+        #0878ff 305deg,
+        #eaf8ff 315deg,
+        #0878ff 327deg,
+        transparent 347deg 360deg
+      );
+      -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      animation: neonOrbit 2.8s linear infinite;
+      pointer-events: none;
+      z-index: 2;
     }
 
     .neon-icon svg {
-      width: 21px;
-      height: 21px;
+      position: relative;
+      z-index: 1;
+      width: 23px;
+      height: 23px;
       fill: none;
       stroke: currentColor;
       stroke-width: 1.8;
@@ -376,8 +405,7 @@
 
     .icon-btn.neon-icon:active,
     #send-btn:active {
-      box-shadow: 0 0 19px rgba(0, 174, 255, .55);
-      border-color: #65d5ff;
+      box-shadow: 0 0 18px rgba(0, 132, 255, .45);
     }
 
     #composer-field {
@@ -385,31 +413,35 @@
       flex: 1;
       min-width: 0;
       padding: 1.5px;
-      border-radius: 17px;
+      border-radius: 19px;
       background: #05070b;
-      box-shadow: 0 0 13px rgba(0, 153, 255, .25),
-                  0 0 25px rgba(0, 120, 255, .12);
+      border: 1px solid #123d70;
+      box-shadow: 0 0 12px rgba(0, 119, 255, .18);
       isolation: isolate;
     }
 
     #composer-field::before {
       content: "";
       position: absolute;
-      inset: 0;
+      inset: -1px;
+      padding: 1.7px;
       border-radius: inherit;
       background: conic-gradient(
         from 0deg,
-        transparent 0deg 235deg,
-        #07518b 255deg,
-        #168fff 285deg,
-        #ffffff 305deg,
-        #16caff 320deg,
-        #07518b 340deg,
-        transparent 360deg
+        transparent 0deg 285deg,
+        #0878ff 305deg,
+        #eaf8ff 315deg,
+        #0878ff 327deg,
+        transparent 347deg 360deg
       );
-      animation: neonOrbit 3s linear infinite;
-      z-index: 0;
+      -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      animation: neonOrbit 3.2s linear infinite;
       pointer-events: none;
+      z-index: 2;
     }
 
     @keyframes neonOrbit {
@@ -425,7 +457,7 @@
       height: 43px;
       padding: 10px 13px;
       border: 0;
-      border-radius: 16px;
+      border-radius: 17px;
       background: #05070b;
       color: #f4faff;
       box-shadow: none;
@@ -439,52 +471,28 @@
     #send-btn {
       position: relative;
       isolation: isolate;
+      overflow: visible;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       width: 46px;
       height: 46px;
       min-width: 46px;
       border-radius: 50%;
-      border: 1px solid #249fff;
-      color: #fff;
-      background: radial-gradient(circle at 35% 25%, #168fff, #0750bd 72%);
-      font-size: 27px;
-      font-weight: 600;
-      line-height: 1;
+      border: 1px solid #123d70;
+      color: #ffffff;
+      background: #05070b;
       padding: 0;
       cursor: pointer;
-      box-shadow: 0 0 15px rgba(0, 132, 255, .55),
-                  inset 0 0 10px rgba(255, 255, 255, .18);
+      box-shadow: 0 0 12px rgba(0, 119, 255, .2);
     }
 
-    #send-btn::before {
-      content: "";
-      position: absolute;
-      inset: -3px;
-      border-radius: 50%;
-      background: conic-gradient(
-        from 0deg,
-        transparent 0deg 220deg,
-        #07518b 245deg,
-        #168fff 280deg,
-        #ffffff 300deg,
-        #16caff 320deg,
-        #07518b 345deg,
-        transparent 360deg
-      );
-      animation: neonOrbit 2.2s linear infinite;
-      z-index: -1;
-      pointer-events: none;
-    }
-
-    #send-btn::after {
-      content: "";
-      position: absolute;
-      inset: -5px;
-      border-radius: 50%;
-      background: #078cff;
-      filter: blur(10px);
-      opacity: .28;
-      z-index: -2;
-      pointer-events: none;
+    #send-btn svg {
+      position: relative;
+      z-index: 1;
+      width: 25px;
+      height: 25px;
+      fill: currentColor;
     }
 
     .record-control {
@@ -599,7 +607,11 @@
     <button id="voice-pause-btn" class="record-control" type="button" title="Pause listening" aria-label="Pause listening" hidden>Ⅱ</button>
     <button id="voice-cancel-btn" class="record-control cancel-control" type="button" title="Cancel recording" aria-label="Cancel recording" hidden>×</button>
 
-    <button id="send-btn" type="submit" title="Send message" aria-label="Send message">∆</button>
+    <button id="send-btn" type="submit" title="Send message" aria-label="Send message">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/>
+      </svg>
+    </button>
   </form>
 
   <!-- Feedback Popup -->
