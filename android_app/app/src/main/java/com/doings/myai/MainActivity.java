@@ -1,6 +1,17 @@
 package com.doings.myai;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import java.util.ArrayList;
+import java.util.Locale;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.ClipboardManager;
@@ -12,6 +23,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import org.json.JSONObject;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -29,6 +41,13 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_RESULT_CODE = 1001;
+    private static final int AUDIO_PERMISSION_REQUEST_CODE = 2001;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady = false;
+    private boolean pendingSpeechStart = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
     public class AndroidBridge {
         @JavascriptInterface
         public void saveImage(String base64Data, String mimeType) {
@@ -158,12 +177,189 @@ public class MainActivity extends Activity {
             }
         }
 
+        @JavascriptInterface
+        public void startVoiceRecognition() {
+            runOnUiThread(() -> beginSpeechRecognition());
+        }
+
+        @JavascriptInterface
+        public void stopVoiceRecognition() {
+            runOnUiThread(() -> stopSpeechRecognition());
+        }
+
+        @JavascriptInterface
+        public void speakText(String text) {
+            runOnUiThread(() -> speakResponse(text));
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            runOnUiThread(() -> {
+                if (textToSpeech != null) {
+                    textToSpeech.stop();
+                }
+            });
+        }
+
+    }
+
+    private void notifyVoiceJavascript(String function, String value) {
+        if (webView == null) return;
+
+        String quoted = JSONObject.quote(value == null ? "" : value);
+        String script = "if (typeof window." + function +
+            " === 'function') window." + function + "(" + quoted + ");";
+
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void beginSpeechRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            notifyVoiceJavascript("onDLXSpeechError",
+                "Speech recognition is unavailable on this device.");
+            return;
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingSpeechStart = true;
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO},
+                AUDIO_PERMISSION_REQUEST_CODE
+            );
+            return;
+        }
+
+        try {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(Bundle params) {
+                        notifyVoiceJavascript("onDLXSpeechStatus", "Listening...");
+                    }
+
+                    @Override
+                    public void onBeginningOfSpeech() {
+                        notifyVoiceJavascript("onDLXSpeechStatus", "Hearing you...");
+                    }
+
+                    @Override
+                    public void onRmsChanged(float rmsdB) {}
+
+                    @Override
+                    public void onBufferReceived(byte[] buffer) {}
+
+                    @Override
+                    public void onEndOfSpeech() {
+                        notifyVoiceJavascript("onDLXSpeechStatus", "Processing...");
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        notifyVoiceJavascript("onDLXSpeechError",
+                            "Speech recognition error (" + error + "). Please try again.");
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        ArrayList<String> matches =
+                            results.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            );
+
+                        if (matches != null && !matches.isEmpty()) {
+                            notifyVoiceJavascript("onDLXSpeechResult",
+                                matches.get(0));
+                        } else {
+                            notifyVoiceJavascript("onDLXSpeechError",
+                                "No speech was recognized. Please try again.");
+                        }
+                    }
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {}
+
+                    @Override
+                    public void onEvent(int eventType, Bundle params) {}
+                });
+            }
+
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            );
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+
+            speechRecognizer.startListening(intent);
+
+        } catch (Exception e) {
+            notifyVoiceJavascript("onDLXSpeechError",
+                "Could not start speech recognition: " + e.getMessage());
+        }
+    }
+
+    private void stopSpeechRecognition() {
+        if (speechRecognizer != null) {
+            try {
+                speechRecognizer.stopListening();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void speakResponse(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+
+        if (textToSpeech == null || !ttsReady) {
+            notifyVoiceJavascript("onDLXSpeechError",
+                "Voice output is not ready yet.");
+            return;
+        }
+
+        textToSpeech.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "DLX_TTS"
+        );
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.AppTheme);
         super.onCreate(savedInstanceState);
+
+        textToSpeech = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS) {
+                int result = textToSpeech.setLanguage(Locale.getDefault());
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA
+                    && result != TextToSpeech.LANG_NOT_SUPPORTED;
+
+                textToSpeech.setOnUtteranceProgressListener(
+                    new UtteranceProgressListener() {
+                        @Override
+                        public void onStart(String utteranceId) {}
+
+                        @Override
+                        public void onDone(String utteranceId) {
+                            mainHandler.post(() ->
+                                notifyVoiceJavascript("onDLXTtsDone", "done"));
+                        }
+
+                        @Override
+                        public void onError(String utteranceId) {
+                            mainHandler.post(() ->
+                                notifyVoiceJavascript("onDLXSpeechError",
+                                    "Voice playback failed."));
+                        }
+                    });
+            } else {
+                ttsReady = false;
+            }
+        });
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#121212"));
@@ -223,6 +419,26 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode == AUDIO_PERMISSION_REQUEST_CODE) {
+            if (grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (pendingSpeechStart) {
+                    pendingSpeechStart = false;
+                    beginSpeechRecognition();
+                }
+            } else {
+                pendingSpeechStart = false;
+                notifyVoiceJavascript("onDLXSpeechError",
+                    "Microphone permission was not granted.");
+            }
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView.canGoBack()) {
             webView.goBack();
@@ -230,4 +446,22 @@ public class MainActivity extends Activity {
             super.onBackPressed();
         }
     }
-}
+
+    @Override
+    protected void onDestroy() {
+        if (speechRecognizer != null) {
+            speechRecognizer.cancel();
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
+
+        if (textToSpeech != null) {
+            textToSpeech.stop();
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
+
+        mainHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+\n}\n

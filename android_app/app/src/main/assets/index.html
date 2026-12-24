@@ -362,6 +362,7 @@
   <form id="form">
     <input type="file" id="img-input" accept="image/*" style="position:fixed;left:-9999px;opacity:0;" />
     <button id="img-btn" class="icon-btn" type="button" title="Attach image" style="font-size:22px;font-weight:500;line-height:1;">+</button>
+    <button id="voice-btn" class="icon-btn" type="button" title="Start voice input" aria-label="Start voice input">🎙</button>
     <input id="input" type="text" placeholder="Ask DL. X anything..." autocomplete="off" />
     <button type="submit">Send</button>
   </form>
@@ -395,6 +396,7 @@
     const input = document.getElementById('input');
     const imgInput = document.getElementById('img-input');
     const imgBtn = document.getElementById('img-btn');
+    const voiceBtn = document.getElementById('voice-btn');
     const imgPreviewBar = document.getElementById('img-preview-bar');
     const imgPreviewThumb = document.getElementById('img-preview-thumb');
     const removeImgBtn = document.getElementById('remove-img-btn');
@@ -406,6 +408,61 @@
     let threads = JSON.parse(localStorage.getItem(THREADS_KEY) || '[]');
     let currentId = threads.length ? threads[0].id : null;
     let pendingImage = null;
+    let activeSpeechButton = null;
+
+    function resetSpeechButton(button) {
+      if (!button) return;
+      button.textContent = '🔊';
+      button.title = 'Read response aloud';
+      button.setAttribute('aria-label', 'Read response aloud');
+      if (activeSpeechButton === button) activeSpeechButton = null;
+    }
+
+    voiceBtn.addEventListener('click', () => {
+      if (!window.AndroidBridge ||
+          typeof AndroidBridge.startVoiceRecognition !== 'function') {
+        voiceBtn.title = 'Voice input is available in the Android app';
+        return;
+      }
+      if (voiceBtn.classList.contains('recording')) {
+        AndroidBridge.stopVoiceRecognition();
+        voiceBtn.classList.remove('recording');
+        voiceBtn.textContent = '🎙';
+        voiceBtn.title = 'Start voice input';
+      } else {
+        AndroidBridge.startVoiceRecognition();
+      }
+    });
+
+    window.onDLXSpeechResult = (recognizedText) => {
+      voiceBtn.classList.remove('recording');
+      voiceBtn.textContent = '🎙';
+      voiceBtn.title = 'Start voice input';
+      if (recognizedText) {
+        input.value = recognizedText;
+        input.focus();
+      }
+    };
+
+    window.onDLXSpeechError = (message) => {
+      voiceBtn.classList.remove('recording');
+      voiceBtn.textContent = '🎙';
+      voiceBtn.title = message || 'Voice input failed';
+      if (activeSpeechButton) resetSpeechButton(activeSpeechButton);
+    };
+
+    window.onDLXSpeechStatus = (status) => {
+      const statusText = String(status).toLowerCase();
+      const listening = statusText.includes('listening') ||
+                        statusText.includes('hearing');
+      voiceBtn.classList.toggle('recording', listening);
+      voiceBtn.textContent = listening ? '■' : '🎙';
+      voiceBtn.title = listening ? 'Listening... tap to stop' : 'Start voice input';
+    };
+
+    window.onDLXTtsDone = () => {
+      if (activeSpeechButton) resetSpeechButton(activeSpeechButton);
+    };
 
     function openThreadsDB() {
       return new Promise((resolve, reject) => {
@@ -788,6 +845,34 @@
         const rateBar = document.createElement('div');
         rateBar.className = 'rate-bar';
 
+        const speakBtn = document.createElement('button');
+        speakBtn.type = 'button';
+        speakBtn.className = 'rate-btn';
+        speakBtn.textContent = '🔊';
+        speakBtn.title = 'Read response aloud';
+        speakBtn.setAttribute('aria-label', 'Read response aloud');
+        speakBtn.onclick = () => {
+          if (!window.AndroidBridge ||
+              typeof AndroidBridge.speakText !== 'function') {
+            speakBtn.title = 'Voice output is available in the Android app';
+            return;
+          }
+          if (activeSpeechButton === speakBtn) {
+            AndroidBridge.stopSpeaking();
+            resetSpeechButton(speakBtn);
+            return;
+          }
+          if (activeSpeechButton) {
+            AndroidBridge.stopSpeaking();
+            resetSpeechButton(activeSpeechButton);
+          }
+          activeSpeechButton = speakBtn;
+          speakBtn.textContent = '■';
+          speakBtn.title = 'Stop speaking';
+          speakBtn.setAttribute('aria-label', 'Stop speaking');
+          AndroidBridge.speakText(fullText);
+        };
+
         const upBtn = document.createElement('button');
         upBtn.type = 'button';
         upBtn.className = 'rate-btn';
@@ -887,6 +972,7 @@
           }
         };
 
+        rateBar.appendChild(speakBtn);
         rateBar.appendChild(upBtn);
         rateBar.appendChild(downBtn);
         rateBar.appendChild(copyBtn);
